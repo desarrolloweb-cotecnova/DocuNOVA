@@ -76,10 +76,12 @@ export async function agregarResponsable(formData: FormData) {
     if (error) throw new Error(error.message);
   }
 
-  const { error } = await supabase.from("responsables_oficina").upsert(
-    { oficina_id, usuario_id, es_principal },
-    { onConflict: "oficina_id,usuario_id" },
-  );
+  const { error } = await supabase
+    .from("responsables_oficina")
+    .upsert(
+      { oficina_id, usuario_id, es_principal },
+      { onConflict: "oficina_id,usuario_id" },
+    );
   if (error) throw new Error(error.message);
   revalidatePath("/dependencias");
 }

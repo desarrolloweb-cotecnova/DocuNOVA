@@ -55,15 +55,22 @@ export async function prepararCargaPlantilla(entrada: {
   if (!driveConfigurado()) {
     return {
       ok: false,
-      mensaje: "El Drive institucional no está configurado. Avisa al administrador.",
+      mensaje:
+        "El Drive institucional no está configurado. Avisa al administrador.",
     };
   }
   const doc = await documentoParaCarga(supabase, entrada.documentoId);
   if (!doc || doc.tipo !== "formato") {
-    return { ok: false, mensaje: "Solo los documentos tipo formato llevan plantilla." };
+    return {
+      ok: false,
+      mensaje: "Solo los documentos tipo formato llevan plantilla.",
+    };
   }
   if (!EXTENSIONES_POR_TIPO.formato.includes(extensionDe(entrada.nombre))) {
-    return { ok: false, mensaje: "La plantilla debe ser PDF, Word, Excel u OpenDocument." };
+    return {
+      ok: false,
+      mensaje: "La plantilla debe ser PDF, Word, Excel u OpenDocument.",
+    };
   }
   if (!entrada.tamano || entrada.tamano > MAX_BYTES_REGISTRO) {
     return { ok: false, mensaje: "El archivo está vacío o supera 25 MB." };
@@ -101,9 +108,15 @@ export async function registrarPlantilla(
   } catch {
     return { ok: false, mensaje: "No tienes permiso para cargar plantillas." };
   }
-  const doc = await documentoParaCarga(supabase, str(formData.get("documento_id")));
+  const doc = await documentoParaCarga(
+    supabase,
+    str(formData.get("documento_id")),
+  );
   if (!doc || doc.tipo !== "formato") {
-    return { ok: false, mensaje: "Solo los documentos tipo formato llevan plantilla." };
+    return {
+      ok: false,
+      mensaje: "Solo los documentos tipo formato llevan plantilla.",
+    };
   }
   const driveFileId = str(formData.get("drive_file_id"));
   const archivo = driveFileId ? await obtenerArchivo(driveFileId) : null;
@@ -127,7 +140,10 @@ export async function registrarPlantilla(
     await eliminarArchivo(archivo.id);
     return { ok: false, mensaje: error.message };
   }
-  if (doc.plantilla_drive_file_id && doc.plantilla_drive_file_id !== archivo.id) {
+  if (
+    doc.plantilla_drive_file_id &&
+    doc.plantilla_drive_file_id !== archivo.id
+  ) {
     await eliminarArchivo(doc.plantilla_drive_file_id); // a la papelera (30 días)
   }
   revalidatePath("/documentos");
@@ -168,7 +184,10 @@ export async function crearDocumento(
     try {
       crudo = JSON.parse(str(formData.get("campos")) || "[]");
     } catch {
-      return { ok: false, mensaje: "La definición del formulario no es válida." };
+      return {
+        ok: false,
+        mensaje: "La definición del formulario no es válida.",
+      };
     }
     const validacion = validarCampos(crudo);
     if (!validacion.ok) return validacion;

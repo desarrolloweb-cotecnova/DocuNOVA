@@ -40,7 +40,8 @@ export function CargaPlantilla({
       const id = await subirADrive(destino.uploadUrl, archivo, (p) =>
         setTexto(`Subiendo… ${p}%`),
       );
-      if (!id) throw new Error("Drive no devolvió el identificador del archivo.");
+      if (!id)
+        throw new Error("Drive no devolvió el identificador del archivo.");
       const datos = new FormData();
       datos.set("documento_id", documentoId);
       datos.set("drive_file_id", id);
@@ -50,7 +51,9 @@ export function CargaPlantilla({
       router.refresh();
     } catch (e) {
       setError(true);
-      setTexto(e instanceof Error ? e.message : "No se pudo subir la plantilla.");
+      setTexto(
+        e instanceof Error ? e.message : "No se pudo subir la plantilla.",
+      );
     } finally {
       if (input.current) input.current.value = "";
     }
@@ -79,7 +82,9 @@ export function CargaPlantilla({
         {tienePlantilla ? "Cambiar plantilla" : "Subir plantilla"}
       </Button>
       {texto && (
-        <span className={`text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>
+        <span
+          className={`text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}
+        >
           {texto}
         </span>
       )}

@@ -40,7 +40,9 @@ const servidor = createServer(async (req, res) => {
   const codigo = url.searchParams.get("code");
   if (url.searchParams.get("state") !== estado || !codigo) {
     res.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
-    res.end(`No se autorizó: ${url.searchParams.get("error") ?? "respuesta inválida"}`);
+    res.end(
+      `No se autorizó: ${url.searchParams.get("error") ?? "respuesta inválida"}`,
+    );
     return terminar(1, "Google no devolvió la autorización.");
   }
 
@@ -71,7 +73,9 @@ const servidor = createServer(async (req, res) => {
     GOOGLE_DRIVE_REFRESH_TOKEN: datos.refresh_token,
   });
   res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
-  res.end("Listo. DocuNOVA quedó autorizado para usar Drive. Puedes cerrar esta pestaña.");
+  res.end(
+    "Listo. DocuNOVA quedó autorizado para usar Drive. Puedes cerrar esta pestaña.",
+  );
   terminar(0, "Autorización guardada en .env.local.");
 });
 
@@ -90,7 +94,9 @@ servidor.listen(0, "127.0.0.1", () => {
       login_hint: "docunova@cotecnova.edu.co",
       state: estado,
     });
-  console.log("Abre este enlace, inicia sesión con docunova@cotecnova.edu.co y pulsa Permitir:\n");
+  console.log(
+    "Abre este enlace, inicia sesión con docunova@cotecnova.edu.co y pulsa Permitir:\n",
+  );
   console.log(enlace + "\n");
   const abrir =
     process.platform === "win32"

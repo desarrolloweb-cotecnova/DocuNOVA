@@ -85,7 +85,11 @@ export function FormularioElectronico({
                 name={nombre}
                 required={c.obligatorio}
                 type={
-                  c.tipo === "numero" ? "number" : c.tipo === "fecha" ? "date" : "text"
+                  c.tipo === "numero"
+                    ? "number"
+                    : c.tipo === "fecha"
+                      ? "date"
+                      : "text"
                 }
                 step={c.tipo === "numero" ? "any" : undefined}
               />

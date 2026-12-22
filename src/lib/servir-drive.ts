@@ -18,8 +18,11 @@ export async function servirArchivoDrive(
       { status: 502 },
     );
   }
-  const tipo = respuesta.headers.get("content-type") ?? "application/octet-stream";
-  const enLinea = /^(application\/pdf|image\/(png|jpeg)|text\/plain)\b/.test(tipo);
+  const tipo =
+    respuesta.headers.get("content-type") ?? "application/octet-stream";
+  const enLinea = /^(application\/pdf|image\/(png|jpeg)|text\/plain)\b/.test(
+    tipo,
+  );
   return new NextResponse(respuesta.body, {
     headers: {
       "content-type": tipo,

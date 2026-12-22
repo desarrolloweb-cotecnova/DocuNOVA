@@ -38,7 +38,10 @@ describe("formulario electrónico", () => {
 
 describe("diseñador de formularios", () => {
   it("sigue mostrando el tipo y la casilla elegidos tras guardar", async () => {
-    guardarCamposFormulario.mockResolvedValue({ ok: true, mensaje: "Guardado" });
+    guardarCamposFormulario.mockResolvedValue({
+      ok: true,
+      mensaje: "Guardado",
+    });
     render(<DisenadorFormulario documentoId="d" campos={campos} />);
     const tipo = screen.getByLabelText("Tipo de campo");
     const obligatorio = screen.getByLabelText("Obligatorio");

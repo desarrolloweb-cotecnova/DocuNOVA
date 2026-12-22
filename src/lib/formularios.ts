@@ -36,7 +36,10 @@ export function archivoPermitido(
 
 /** Quita caracteres que Drive o los sistemas de archivos no toleran bien. */
 function limpiar(texto: string): string {
-  return texto.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+  return texto
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
@@ -68,9 +71,13 @@ export function validarCampos(entrada: unknown): Resultado<CampoFormulario[]> {
     const n = i + 1;
     const etiqueta = typeof c?.etiqueta === "string" ? c.etiqueta.trim() : "";
     const tipo = c?.tipo as TipoCampo;
-    if (!etiqueta) return { ok: false, mensaje: `El campo ${n} no tiene etiqueta.` };
+    if (!etiqueta)
+      return { ok: false, mensaje: `El campo ${n} no tiene etiqueta.` };
     if (!TIPOS_CAMPO.includes(tipo)) {
-      return { ok: false, mensaje: `El campo "${etiqueta}" tiene un tipo inválido.` };
+      return {
+        ok: false,
+        mensaje: `El campo "${etiqueta}" tiene un tipo inválido.`,
+      };
     }
     const id =
       typeof c?.id === "string" && c.id.trim() ? c.id.trim() : `campo_${n}`;
@@ -87,7 +94,10 @@ export function validarCampos(entrada: unknown): Resultado<CampoFormulario[]> {
         .map((o: unknown) => (typeof o === "string" ? o.trim() : ""))
         .filter(Boolean);
       if (opciones.length === 0) {
-        return { ok: false, mensaje: `"${etiqueta}" necesita al menos una opción.` };
+        return {
+          ok: false,
+          mensaje: `"${etiqueta}" necesita al menos una opción.`,
+        };
       }
       campo.opciones = opciones;
     }
@@ -132,7 +142,10 @@ export function validarRespuestas(
       datos[c.id] = crudo;
     } else if (c.tipo === "seleccion") {
       if (!c.opciones?.includes(crudo)) {
-        return { ok: false, mensaje: `"${c.etiqueta}" tiene una opción inválida.` };
+        return {
+          ok: false,
+          mensaje: `"${c.etiqueta}" tiene una opción inválida.`,
+        };
       }
       datos[c.id] = crudo;
     } else {

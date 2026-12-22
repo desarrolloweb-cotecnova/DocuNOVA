@@ -233,7 +233,10 @@ export async function iniciarCargaReanudable({
 const MIME_CARPETA = "application/vnd.google-apps.folder";
 
 /** Busca una subcarpeta por nombre dentro de `padreId`; la crea si no existe. */
-export async function asegurarCarpeta(nombre: string, padreId: string): Promise<string> {
+export async function asegurarCarpeta(
+  nombre: string,
+  padreId: string,
+): Promise<string> {
   const token = await accessToken();
   const escapado = nombre.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   const q =
@@ -277,7 +280,9 @@ export async function asegurarCarpeta(nombre: string, padreId: string): Promise<
  * Garantiza la ruta de carpetas `segmentos[0] / segmentos[1] / …` bajo la
  * carpeta institucional y devuelve el ID de la última.
  */
-export async function asegurarRutaCarpetas(segmentos: string[]): Promise<string> {
+export async function asegurarRutaCarpetas(
+  segmentos: string[],
+): Promise<string> {
   let padre = carpetaDrive();
   for (const s of segmentos) padre = await asegurarCarpeta(s, padre);
   return padre;

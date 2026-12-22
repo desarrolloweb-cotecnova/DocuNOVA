@@ -250,8 +250,7 @@ export default async function TrdPage({
                           {labelDe(ESTADO_TRD_LABELS, a.estado)}
                         </span>
                         <span className="text-xs text-muted-foreground">
-                          {fechaHora(a.creado_en)} ·{" "}
-                          {a.autor ?? "—"}
+                          {fechaHora(a.creado_en)} · {a.autor ?? "—"}
                         </span>
                       </span>
                       {a.comentario && (

@@ -13,16 +13,13 @@ import {
 } from "@/components/aprobacion-controles";
 
 const fecha = (iso: string) =>
-  new Date(iso).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString("es-CO", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
 /** Estado del flujo, pasos y firmas de un registro (spec 009). */
-function Flujo({
-  flujo,
-  miId,
-}: {
-  flujo: FlujoRegistro;
-  miId: string | null;
-}) {
+function Flujo({ flujo, miId }: { flujo: FlujoRegistro; miId: string | null }) {
   const enTurno = flujo.pasos.find((p) => p.orden === flujo.paso_actual);
   return (
     <div className="flex flex-col gap-2 rounded-md border p-3">
@@ -40,7 +37,8 @@ function Flujo({
                   ? "aprobó"
                   : p.estado === "rechazado"
                     ? "rechazó"
-                    : flujo.estado === "en_curso" && p.orden === flujo.paso_actual
+                    : flujo.estado === "en_curso" &&
+                        p.orden === flujo.paso_actual
                       ? "en turno"
                       : "pendiente"}
                 {p.decidido_en && ` · ${fecha(p.decidido_en)}`}
@@ -49,9 +47,11 @@ function Flujo({
               {firma && (
                 <span className="flex items-center gap-1 text-muted-foreground">
                   <PenLine className="size-3" />
-                  Firma {firma.tipo_firma} · {firma.firmante_nombre} ({firma.rol})
-                  {firma.ip && ` · IP ${firma.ip}`} · SHA-256{" "}
-                  <code title={firma.hash_sha256}>{firma.hash_sha256.slice(0, 12)}…</code>
+                  Firma {firma.tipo_firma} · {firma.firmante_nombre} (
+                  {firma.rol}){firma.ip && ` · IP ${firma.ip}`} · SHA-256{" "}
+                  <code title={firma.hash_sha256}>
+                    {firma.hash_sha256.slice(0, 12)}…
+                  </code>
                 </span>
               )}
             </li>

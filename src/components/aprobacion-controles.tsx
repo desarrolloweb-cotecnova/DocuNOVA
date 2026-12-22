@@ -2,7 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUp, Plus, Send, X, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+  ArrowUp,
+  Plus,
+  Send,
+  X,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   decidirAprobacion,
@@ -21,7 +28,11 @@ function Mensaje({ estado }: { estado: ResultadoFlujo }) {
         estado.ok ? "text-primary" : "text-destructive"
       }`}
     >
-      {estado.ok ? <CheckCircle2 className="size-3.5" /> : <AlertCircle className="size-3.5" />}
+      {estado.ok ? (
+        <CheckCircle2 className="size-3.5" />
+      ) : (
+        <AlertCircle className="size-3.5" />
+      )}
       {estado.mensaje}
     </span>
   );
@@ -41,12 +52,18 @@ export function EnviarAprobacion({
   const [candidato, setCandidato] = useState("");
   const [estado, setEstado] = useState(INICIAL);
   const [pending, iniciar] = useTransition();
-  const nombre = (id: string) => usuarios.find((u) => u.id === id)?.nombre ?? id;
+  const nombre = (id: string) =>
+    usuarios.find((u) => u.id === id)?.nombre ?? id;
   const disponibles = usuarios.filter((u) => !elegidos.includes(u.id));
 
   if (!abierto) {
     return (
-      <Button type="button" size="sm" variant="outline" onClick={() => setAbierto(true)}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => setAbierto(true)}
+      >
         <Send className="size-4" />
         Enviar a aprobación
       </Button>
@@ -55,7 +72,9 @@ export function EnviarAprobacion({
 
   return (
     <div className="flex flex-col gap-2 rounded-md border bg-muted/30 p-3">
-      <span className="text-xs font-medium">Aprobadores, en el orden en que firman</span>
+      <span className="text-xs font-medium">
+        Aprobadores, en el orden en que firman
+      </span>
       {elegidos.length > 0 && (
         <ol className="flex flex-col gap-1 text-sm">
           {elegidos.map((id, i) => (
@@ -137,7 +156,12 @@ export function EnviarAprobacion({
         >
           {pending ? "Enviando…" : "Enviar"}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => setAbierto(false)}>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => setAbierto(false)}
+        >
           Cancelar
         </Button>
         <Mensaje estado={estado} />
@@ -175,7 +199,12 @@ export function DecidirAprobacion({ solicitudId }: { solicitudId: string }) {
         onChange={(e) => setComentario(e.target.value)}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={pending} onClick={() => decidir("aprobar")}>
+        <Button
+          type="button"
+          size="sm"
+          disabled={pending}
+          onClick={() => decidir("aprobar")}
+        >
           Aprobar y firmar
         </Button>
         <Button

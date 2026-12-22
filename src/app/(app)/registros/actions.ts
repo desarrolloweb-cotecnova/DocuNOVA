@@ -69,7 +69,8 @@ export async function prepararCargaRegistro(entrada: {
   if (!driveConfigurado()) {
     return {
       ok: false,
-      mensaje: "El Drive institucional no está configurado. Avisa al administrador.",
+      mensaje:
+        "El Drive institucional no está configurado. Avisa al administrador.",
     };
   }
   const doc = await documentoActivo(supabase, entrada.documentoId);
@@ -126,7 +127,10 @@ export async function registrarCargaRegistro(
   } catch {
     return { ok: false, mensaje: "No tienes permiso para crear registros." };
   }
-  const doc = await documentoActivo(supabase, str(formData.get("documento_id")));
+  const doc = await documentoActivo(
+    supabase,
+    str(formData.get("documento_id")),
+  );
   if (!doc || doc.tipo === "formulario_electronico") {
     return { ok: false, mensaje: "El documento no admite adjuntos." };
   }
@@ -190,9 +194,15 @@ export async function enviarFormulario(
   } catch {
     return { ok: false, mensaje: "No tienes permiso para crear registros." };
   }
-  const doc = await documentoActivo(supabase, str(formData.get("documento_id")));
+  const doc = await documentoActivo(
+    supabase,
+    str(formData.get("documento_id")),
+  );
   if (!doc || doc.tipo !== "formulario_electronico") {
-    return { ok: false, mensaje: "El documento no es un formulario electrónico." };
+    return {
+      ok: false,
+      mensaje: "El documento no es un formulario electrónico.",
+    };
   }
   if (doc.campos_formulario.length === 0) {
     return { ok: false, mensaje: "El formulario aún no tiene campos." };

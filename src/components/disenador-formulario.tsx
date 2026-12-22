@@ -23,14 +23,22 @@ function nuevoId(filas: Fila[]): string {
 }
 
 export function aFilas(campos: CampoFormulario[]): Fila[] {
-  return campos.map((c) => ({ ...c, opcionesTexto: (c.opciones ?? []).join("\n") }));
+  return campos.map((c) => ({
+    ...c,
+    opcionesTexto: (c.opciones ?? []).join("\n"),
+  }));
 }
 
 export function aDefinicion(filas: Fila[]): CampoFormulario[] {
   return filas.map(({ opcionesTexto, ...c }) => ({
     ...c,
     ...(c.tipo === "seleccion"
-      ? { opciones: opcionesTexto.split("\n").map((o) => o.trim()).filter(Boolean) }
+      ? {
+          opciones: opcionesTexto
+            .split("\n")
+            .map((o) => o.trim())
+            .filter(Boolean),
+        }
       : { opciones: undefined }),
   }));
 }
@@ -119,7 +127,7 @@ export function EditorCampos({
               aria-label="Opciones"
               placeholder="Una opción por línea"
               rows={3}
-              className="rounded-md border border-input bg-background px-2 py-1.5 text-sm col-span-full"
+              className="col-span-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
               value={f.opcionesTexto}
               onChange={(e) => cambiar(i, { opcionesTexto: e.target.value })}
             />
@@ -179,7 +187,11 @@ export function DisenadorFormulario({
       className="flex flex-col gap-4"
     >
       <input type="hidden" name="id" value={documentoId} />
-      <input type="hidden" name="campos" value={JSON.stringify(aDefinicion(filas))} />
+      <input
+        type="hidden"
+        name="campos"
+        value={JSON.stringify(aDefinicion(filas))}
+      />
 
       <EditorCampos filas={filas} setFilas={setFilas} />
 

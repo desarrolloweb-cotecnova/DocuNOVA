@@ -64,51 +64,51 @@ export default async function DiligenciarDocumentoPage({
                 : "Tu rol solo permite consultar lo diligenciado."}
             </p>
           ) : (
-          <>
-          {doc.tipo === "formato" && (
-            <div className="flex flex-col gap-2 rounded-md bg-muted/50 p-3 text-sm">
-              <p>
-                1. Descarga el formato. 2. Diligéncialo. 3. Adjúntalo aquí.
-              </p>
-              {doc.plantilla_drive_file_id || doc.url_plantilla ? (
-                <div>
-                  <Button asChild size="sm" variant="outline">
-                    <a
-                      href={
-                        doc.plantilla_drive_file_id
-                          ? `/documentos/descargar/${doc.id}`
-                          : (doc.url_plantilla ?? "")
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <Download className="size-4" />
-                      Descargar formato
-                    </a>
-                  </Button>
+            <>
+              {doc.tipo === "formato" && (
+                <div className="flex flex-col gap-2 rounded-md bg-muted/50 p-3 text-sm">
+                  <p>
+                    1. Descarga el formato. 2. Diligéncialo. 3. Adjúntalo aquí.
+                  </p>
+                  {doc.plantilla_drive_file_id || doc.url_plantilla ? (
+                    <div>
+                      <Button asChild size="sm" variant="outline">
+                        <a
+                          href={
+                            doc.plantilla_drive_file_id
+                              ? `/documentos/descargar/${doc.id}`
+                              : (doc.url_plantilla ?? "")
+                          }
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Download className="size-4" />
+                          Descargar formato
+                        </a>
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="text-destructive">
+                      Este formato aún no tiene plantilla para descargar.
+                    </p>
+                  )}
                 </div>
-              ) : (
-                <p className="text-destructive">
-                  Este formato aún no tiene plantilla para descargar.
-                </p>
               )}
-            </div>
-          )}
-          {doc.tipo === "formulario_electronico" ? (
-            doc.campos_formulario.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                El formulario aún no tiene campos definidos.
-              </p>
-            ) : (
-              <FormularioElectronico
-                documentoId={doc.id}
-                campos={doc.campos_formulario}
-              />
-            )
-          ) : (
-            <CargaRegistro documentoId={doc.id} tipo={doc.tipo} />
-          )}
-          </>
+              {doc.tipo === "formulario_electronico" ? (
+                doc.campos_formulario.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    El formulario aún no tiene campos definidos.
+                  </p>
+                ) : (
+                  <FormularioElectronico
+                    documentoId={doc.id}
+                    campos={doc.campos_formulario}
+                  />
+                )
+              ) : (
+                <CargaRegistro documentoId={doc.id} tipo={doc.tipo} />
+              )}
+            </>
           )}
         </CardContent>
       </Card>

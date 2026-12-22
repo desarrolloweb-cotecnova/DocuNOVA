@@ -40,9 +40,7 @@ export function estadoTrdOficina(
   aprobaciones: Pick<AprobacionTrd, "estado">[],
   series: Pick<Serie, "estado_aprobacion">[],
 ): EstadoTrd {
-  return (
-    aprobaciones[0]?.estado ?? series[0]?.estado_aprobacion ?? "borrador"
-  );
+  return aprobaciones[0]?.estado ?? series[0]?.estado_aprobacion ?? "borrador";
 }
 
 /** Historial de aprobación de la TRD de una oficina, con el autor. */

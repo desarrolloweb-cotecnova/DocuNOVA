@@ -25,9 +25,13 @@ export function subirADrive(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url, true);
-    xhr.setRequestHeader("content-type", archivo.type || "application/octet-stream");
+    xhr.setRequestHeader(
+      "content-type",
+      archivo.type || "application/octet-stream",
+    );
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgreso(Math.round((e.loaded / e.total) * 100));
+      if (e.lengthComputable)
+        onProgreso(Math.round((e.loaded / e.total) * 100));
     };
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
@@ -82,9 +86,16 @@ export function CargaRegistro({
         setEstado(destino);
         return;
       }
-      const driveFileId = await subirADrive(destino.uploadUrl, archivo, setProgreso);
+      const driveFileId = await subirADrive(
+        destino.uploadUrl,
+        archivo,
+        setProgreso,
+      );
       if (!driveFileId) {
-        setEstado({ ok: false, mensaje: "Drive no devolvió el identificador del archivo." });
+        setEstado({
+          ok: false,
+          mensaje: "Drive no devolvió el identificador del archivo.",
+        });
         return;
       }
       const datos = new FormData();
@@ -99,7 +110,8 @@ export function CargaRegistro({
     } catch (error) {
       setEstado({
         ok: false,
-        mensaje: error instanceof Error ? error.message : "Error al subir el archivo.",
+        mensaje:
+          error instanceof Error ? error.message : "Error al subir el archivo.",
       });
     } finally {
       setPending(false);
@@ -113,7 +125,13 @@ export function CargaRegistro({
         <Label htmlFor="archivo">
           {tipo === "consulta" ? "Archivo PDF" : "Formato diligenciado"}
         </Label>
-        <Input id="archivo" name="archivo" type="file" accept={accept} required />
+        <Input
+          id="archivo"
+          name="archivo"
+          type="file"
+          accept={accept}
+          required
+        />
         <p className="text-xs text-muted-foreground">
           Formatos permitidos: {accept.replaceAll(",", ", ")} · máximo 25 MB. Se
           guardará en Drive con tu nombre y la fecha.

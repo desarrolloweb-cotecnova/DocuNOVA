@@ -106,7 +106,10 @@ export default async function DocumentosPage({
   // Cuántas veces se ha diligenciado/adjuntado cada documento.
   const diligenciados = new Map<string, number>();
   for (const r of registros) {
-    diligenciados.set(r.documento_id, (diligenciados.get(r.documento_id) ?? 0) + 1);
+    diligenciados.set(
+      r.documento_id,
+      (diligenciados.get(r.documento_id) ?? 0) + 1,
+    );
   }
 
   const trdAprobada = estadoTrdOficina(aprobaciones, series) === "aprobado";
@@ -124,12 +127,16 @@ export default async function DocumentosPage({
           <CardContent>
             <ul className="divide-y">
               {pendientesFirma.map((p) => (
-                <li key={p.solicitud_id} className="flex flex-col gap-2 py-3 text-sm">
+                <li
+                  key={p.solicitud_id}
+                  className="flex flex-col gap-2 py-3 text-sm"
+                >
                   <span>
                     <span className="font-medium">{p.documento_nombre}</span>
                     <span className="text-muted-foreground">
                       {" · "}
-                      {p.autor ?? "Usuario"} · paso {p.orden} de {p.total} ·{" "}
+                      {p.autor ?? "Usuario"} · paso {p.orden} de {p.total}{" "}
+                      ·{" "}
                     </span>
                     <Link
                       href={`/documentos/diligenciar/${p.documento_id}#diligenciados`}
@@ -229,7 +236,9 @@ export default async function DocumentosPage({
                             {puedeElaborar && d.tipo === "formato" && (
                               <CargaPlantilla
                                 documentoId={d.id}
-                                tienePlantilla={Boolean(d.plantilla_drive_file_id)}
+                                tienePlantilla={Boolean(
+                                  d.plantilla_drive_file_id,
+                                )}
                               />
                             )}
                             {puedeRegistrar && d.estado === "activo" && (

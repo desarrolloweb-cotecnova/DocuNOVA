@@ -1,9 +1,5 @@
 import { Plus, FileText } from "lucide-react";
-import {
-  ESTADO_DOCUMENTO_LABELS,
-  labelDe,
-  type Serie,
-} from "@/lib/tipos";
+import { ESTADO_DOCUMENTO_LABELS, labelDe, type Serie } from "@/lib/tipos";
 import type { DocumentoListado } from "@/services/documentos";
 import { EtiquetaNivel } from "@/components/nivel-serie";
 import { FormNuevoDocumento } from "@/components/form-nuevo-documento";

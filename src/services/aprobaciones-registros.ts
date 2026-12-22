@@ -139,7 +139,9 @@ export async function listPendientesDeMiFirma(): Promise<PendienteFirma[]> {
 }
 
 /** Usuarios activos que pueden aprobar (solo id y nombre; ver 0019). */
-export async function listAprobadores(): Promise<{ id: string; nombre: string }[]> {
+export async function listAprobadores(): Promise<
+  { id: string; nombre: string }[]
+> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("listar_aprobadores");
   return ((data as { usuario_id: string; nombre: string }[] | null) ?? []).map(
