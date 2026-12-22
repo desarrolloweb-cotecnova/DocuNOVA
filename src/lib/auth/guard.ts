@@ -41,7 +41,7 @@ export async function requireAuth(): Promise<{
   // Excepción de MFA para las sesiones impersonadas: el administrador ya superó
   // su propio segundo factor al iniciar la impersonación (el marcador va firmado
   // con la service_role key, así que no puede fabricarse en el cliente).
-  if (!(await esSesionImpersonada())) {
+  if (!(await esSesionImpersonada(user.id))) {
     const { data: aal } =
       await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
 

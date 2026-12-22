@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireCapacidad } from "@/lib/auth/roles-server";
 import { apruebaTRD, elabora } from "@/lib/roles";
-import { leerFilas, siNo, textoONull } from "@/lib/excel";
+import { leerFilas, textoONull } from "@/lib/excel";
 import { fallo, type ResultadoImport } from "@/lib/importacion";
 import {
   emitirNotificaciones,
@@ -12,9 +12,127 @@ import {
 import {
   ESTADOS_DOCUMENTO,
   TIPOS_DOCUMENTO,
+  type CampoFormulario,
   type EstadoDocumento,
   type TipoDocumento,
 } from "@/lib/tipos";
+import {
+  EXTENSIONES_POR_TIPO,
+  MAX_BYTES_REGISTRO,
+  extensionDe,
+  validarCampos,
+} from "@/lib/formularios";
+import {
+  carpetaDelDocumento,
+  documentoParaCarga,
+} from "@/lib/documentos-drive";
+import {
+  driveConfigurado,
+  eliminarArchivo,
+  iniciarCargaReanudable,
+  obtenerArchivo,
+} from "@/lib/drive";
+import { headers } from "next/headers";
+
+type ResultadoPlantilla = { ok: boolean; mensaje: string };
+
+/**
+ * Abre la carga reanudable de la plantilla de un documento tipo formato en la
+ * carpeta del documento en Drive. Solo quien elabora documentos.
+ */
+export async function prepararCargaPlantilla(entrada: {
+  documentoId: string;
+  nombre: string;
+  tipo: string;
+  tamano: number;
+}): Promise<{ ok: true; uploadUrl: string } | { ok: false; mensaje: string }> {
+  let supabase: Awaited<ReturnType<typeof requireCapacidad>>;
+  try {
+    supabase = await requireCapacidad(elabora);
+  } catch {
+    return { ok: false, mensaje: "No tienes permiso para cargar plantillas." };
+  }
+  if (!driveConfigurado()) {
+    return {
+      ok: false,
+      mensaje: "El Drive institucional no está configurado. Avisa al administrador.",
+    };
+  }
+  const doc = await documentoParaCarga(supabase, entrada.documentoId);
+  if (!doc || doc.tipo !== "formato") {
+    return { ok: false, mensaje: "Solo los documentos tipo formato llevan plantilla." };
+  }
+  if (!EXTENSIONES_POR_TIPO.formato.includes(extensionDe(entrada.nombre))) {
+    return { ok: false, mensaje: "La plantilla debe ser PDF, Word, Excel u OpenDocument." };
+  }
+  if (!entrada.tamano || entrada.tamano > MAX_BYTES_REGISTRO) {
+    return { ok: false, mensaje: "El archivo está vacío o supera 25 MB." };
+  }
+  try {
+    const carpetaId = await carpetaDelDocumento(supabase, doc);
+    const cabeceras = await headers();
+    const origen =
+      cabeceras.get("origin") ??
+      `https://${cabeceras.get("host") ?? "localhost"}`;
+    const uploadUrl = await iniciarCargaReanudable({
+      nombre: `Plantilla - ${doc.nombre}.${extensionDe(entrada.nombre)}`,
+      mimeType: entrada.tipo || "application/octet-stream",
+      descripcion: "Plantilla del formato (DocuNOVA)",
+      origen,
+      carpetaId,
+    });
+    return { ok: true, uploadUrl };
+  } catch (e) {
+    return {
+      ok: false,
+      mensaje: e instanceof Error ? e.message : "Error al conectar con Drive.",
+    };
+  }
+}
+
+/** Asocia al documento la plantilla ya subida (y quita la anterior de Drive). */
+export async function registrarPlantilla(
+  _prev: ResultadoPlantilla,
+  formData: FormData,
+): Promise<ResultadoPlantilla> {
+  let supabase: Awaited<ReturnType<typeof requireCapacidad>>;
+  try {
+    supabase = await requireCapacidad(elabora);
+  } catch {
+    return { ok: false, mensaje: "No tienes permiso para cargar plantillas." };
+  }
+  const doc = await documentoParaCarga(supabase, str(formData.get("documento_id")));
+  if (!doc || doc.tipo !== "formato") {
+    return { ok: false, mensaje: "Solo los documentos tipo formato llevan plantilla." };
+  }
+  const driveFileId = str(formData.get("drive_file_id"));
+  const archivo = driveFileId ? await obtenerArchivo(driveFileId) : null;
+  const carpetaId = archivo ? await carpetaDelDocumento(supabase, doc) : null;
+  if (!archivo || !carpetaId || !archivo.parents.includes(carpetaId)) {
+    return { ok: false, mensaje: "El archivo no llegó a la carpeta de Drive." };
+  }
+  if ((archivo.size ?? 0) > MAX_BYTES_REGISTRO) {
+    await eliminarArchivo(archivo.id);
+    return { ok: false, mensaje: "El archivo supera 25 MB." };
+  }
+  const { error } = await supabase
+    .from("documentos")
+    .update({
+      plantilla_drive_file_id: archivo.id,
+      plantilla_nombre: archivo.name,
+      url_plantilla: null,
+    })
+    .eq("id", doc.id);
+  if (error) {
+    await eliminarArchivo(archivo.id);
+    return { ok: false, mensaje: error.message };
+  }
+  if (doc.plantilla_drive_file_id && doc.plantilla_drive_file_id !== archivo.id) {
+    await eliminarArchivo(doc.plantilla_drive_file_id); // a la papelera (30 días)
+  }
+  revalidatePath("/documentos");
+  return { ok: true, mensaje: "Plantilla cargada." };
+}
 
 function str(v: FormDataEntryValue | null): string {
   return typeof v === "string" ? v.trim() : "";
@@ -23,30 +141,96 @@ function nullable(v: FormDataEntryValue | null): string | null {
   const s = str(v);
   return s === "" ? null : s;
 }
-function bool(v: FormDataEntryValue | null): boolean {
-  return str(v) === "1" || str(v) === "on";
-}
 
 /** Crea un documento (definición) en estado borrador. */
-export async function crearDocumento(formData: FormData) {
-  const supabase = await requireCapacidad(elabora);
+export async function crearDocumento(
+  _prev: { ok: boolean; mensaje: string },
+  formData: FormData,
+): Promise<{ ok: boolean; mensaje: string }> {
+  let supabase: Awaited<ReturnType<typeof requireCapacidad>>;
+  try {
+    supabase = await requireCapacidad(elabora);
+  } catch {
+    return { ok: false, mensaje: "No tienes permiso para crear documentos." };
+  }
+  const tipo = str(formData.get("tipo")) as TipoDocumento;
+  if (!TIPOS_DOCUMENTO.includes(tipo)) {
+    return { ok: false, mensaje: "Tipo de documento inválido." };
+  }
+  if (!str(formData.get("nombre"))) {
+    return { ok: false, mensaje: "El nombre es obligatorio." };
+  }
+
+  // El formulario electrónico se crea con sus campos definidos en la web.
+  let campos: CampoFormulario[] = [];
+  if (tipo === "formulario_electronico") {
+    let crudo: unknown;
+    try {
+      crudo = JSON.parse(str(formData.get("campos")) || "[]");
+    } catch {
+      return { ok: false, mensaje: "La definición del formulario no es válida." };
+    }
+    const validacion = validarCampos(crudo);
+    if (!validacion.ok) return validacion;
+    if (validacion.valor.length === 0) {
+      return { ok: false, mensaje: "Agrega al menos un campo al formulario." };
+    }
+    campos = validacion.valor;
+  }
+
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
   const { error } = await supabase.from("documentos").insert({
     oficina_id: str(formData.get("oficina_id")),
     serie_id: nullable(formData.get("serie_id")),
     codigo: nullable(formData.get("codigo")),
     nombre: str(formData.get("nombre")),
-    tipo: str(formData.get("tipo")) as TipoDocumento,
-    es_publico: bool(formData.get("es_publico")),
-    requiere_descarga: bool(formData.get("requiere_descarga")),
-    url_plantilla: nullable(formData.get("url_plantilla")),
+    tipo,
+    campos_formulario: campos,
     creado_por: user?.id ?? null,
   });
-  if (error) throw new Error(error.message);
+  if (error) return { ok: false, mensaje: error.message };
   revalidatePath("/documentos");
+  return {
+    ok: true,
+    mensaje:
+      tipo === "formato"
+        ? "Documento creado. Ahora sube la plantilla con «Subir plantilla»."
+        : "Documento creado.",
+  };
+}
+
+/** Guarda la definición de campos de un formulario electrónico. */
+export async function guardarCamposFormulario(
+  _prev: { ok: boolean; mensaje: string },
+  formData: FormData,
+): Promise<{ ok: boolean; mensaje: string }> {
+  let supabase: Awaited<ReturnType<typeof requireCapacidad>>;
+  try {
+    supabase = await requireCapacidad(elabora);
+  } catch {
+    return { ok: false, mensaje: "No tienes permiso para editar formularios." };
+  }
+  let crudo: unknown;
+  try {
+    crudo = JSON.parse(str(formData.get("campos")) || "[]");
+  } catch {
+    return { ok: false, mensaje: "La definición del formulario no es válida." };
+  }
+  const campos = validarCampos(crudo);
+  if (!campos.ok) return campos;
+
+  const id = str(formData.get("id"));
+  const { error } = await supabase
+    .from("documentos")
+    .update({ campos_formulario: campos.valor })
+    .eq("id", id)
+    .eq("tipo", "formulario_electronico");
+  if (error) return { ok: false, mensaje: error.message };
+  revalidatePath("/documentos");
+  revalidatePath(`/documentos/formulario/${id}`);
+  return { ok: true, mensaje: "Formulario guardado." };
 }
 
 /** Cambia el estado de un documento (activar/archivar) — solo aprobador. */
@@ -163,7 +347,7 @@ export async function importarDocumentos(
       const tipo = f.tipo.toLowerCase() as TipoDocumento;
       if (!TIPOS_DOCUMENTO.includes(tipo)) {
         errores.push(
-          `Fila ${linea}: tipo inválido "${f.tipo}" (ruta_cargue o diligenciable).`,
+          `Fila ${linea}: tipo inválido "${f.tipo}" (consulta, formato o formulario_electronico).`,
         );
         continue;
       }
@@ -204,10 +388,8 @@ export async function importarDocumentos(
         codigo: textoONull(f.codigo),
         nombre: f.nombre,
         tipo,
-        es_publico: siNo(f.es_publico),
         estado,
         url_plantilla: textoONull(f.url_plantilla),
-        requiere_descarga: siNo(f.requiere_descarga),
         creado_por: user?.id ?? null,
       };
 

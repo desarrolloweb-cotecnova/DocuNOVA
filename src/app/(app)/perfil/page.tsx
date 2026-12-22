@@ -84,9 +84,20 @@ export default async function PerfilPage() {
               <select
                 id="supervisor_id"
                 name="supervisor_id"
+                defaultValue={perfil?.supervisor_id ?? ""}
                 className="h-9 rounded-md border border-input bg-background px-2 text-sm"
               >
                 <option value="">Sin asignar</option>
+                {/* La RLS puede ocultar al jefe: se conserva como opción para
+                    que guardar el perfil no lo borre. */}
+                {perfil?.supervisor_id &&
+                  !perfiles.some(
+                    (p) => p.usuario_id === perfil.supervisor_id,
+                  ) && (
+                    <option value={perfil.supervisor_id}>
+                      Jefe asignado actualmente
+                    </option>
+                  )}
                 {perfiles
                   .filter((p) => p.usuario_id !== perfil?.usuario_id)
                   .map((p) => (

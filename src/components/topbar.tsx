@@ -10,6 +10,7 @@ import { notificacionHref } from "@/lib/notificaciones";
 import type { Notificacion } from "@/lib/tipos";
 import { TIPO_NOTIFICACION_LABELS, labelDe } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
+import { fechaCorta } from "@/lib/fechas";
 
 export type TopbarProps = {
   email: string;
@@ -111,7 +112,7 @@ export function Topbar(props: TopbarProps) {
                       </span>
                       <span className="text-xs text-muted-foreground">
                         {labelDe(TIPO_NOTIFICACION_LABELS, n.tipo)} ·{" "}
-                        {new Date(n.creado_en).toLocaleDateString("es-CO")}
+                        {fechaCorta(n.creado_en)}
                       </span>
                     </Link>
                   </li>

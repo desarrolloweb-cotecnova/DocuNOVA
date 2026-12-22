@@ -130,6 +130,55 @@ Notas:
 
 ---
 
+## Opción sin administrador: autorizar a docunova (OAuth)
+
+Si nadie puede crear unidades compartidas ni configurar la delegación de
+dominio en Google Workspace, la cuenta `docunova@cotecnova.edu.co` puede
+autorizar a la app una sola vez. Los archivos quedan a su nombre y en su
+espacio, dentro de la carpeta `GOOGLE_DRIVE_FOLDER_ID` (de su Mi unidad).
+
+1. En <https://console.cloud.google.com/>, en el mismo proyecto, ve a
+   **APIs y servicios → Pantalla de consentimiento de OAuth**. Tipo de usuario
+   **Interno** (si el proyecto es de Cotecnova) o **Externo** en modo de prueba
+   con `docunova@cotecnova.edu.co` como usuario de prueba. Nombre: `DocuNOVA`.
+2. Ve a **Credenciales → Crear credenciales → ID de cliente de OAuth**, tipo
+   **App de escritorio**, nombre `DocuNOVA local`. Descarga el JSON.
+3. En la carpeta del proyecto ejecuta:
+
+   ```
+   node scripts/drive-autorizar.mjs "C:\ruta\al\cliente-oauth.json"
+   ```
+
+   Se abre el navegador: inicia sesión con `docunova@cotecnova.edu.co` y pulsa
+   **Permitir**. El script guarda en `.env.local`
+   `GOOGLE_DRIVE_OAUTH_CLIENT_ID`, `GOOGLE_DRIVE_OAUTH_CLIENT_SECRET` y
+   `GOOGLE_DRIVE_REFRESH_TOKEN`, sin mostrarlos.
+4. Copia esas tres variables (y `GOOGLE_DRIVE_FOLDER_ID`) a Vercel y vuelve a
+   desplegar. Si están, la app las usa en lugar de la cuenta de servicio.
+
+> Con pantalla **Externa en modo de prueba**, Google vence la autorización a
+> los 7 días: hay que volver a correr el script. Con **Interna** no vence.
+> Si alguien cambia la contraseña de docunova o revoca el acceso en
+> <https://myaccount.google.com/permissions>, también hay que repetir el paso 3.
+
+---
+
+## Módulo Documentos
+
+Con las mismas variables, lo que se adjunta en **Documentos** (tipo *Consulta*,
+la plantilla y lo diligenciado de tipo *Formato*) también va a Drive, dentro de
+la carpeta `GOOGLE_DRIVE_FOLDER_ID`:
+
+```
+<carpeta raíz>/Documentos/<Proceso>/<Oficina>/<Documento>/
+    Plantilla - <Documento>.docx
+    <Nombre de quien sube>/
+        <Documento> - <Nombre de quien sube> - AAAA-MM-DD.pdf
+```
+
+Las carpetas se crean solas la primera vez. Las respuestas de *Formulario
+electrónico* no van a Drive: se guardan en la base de datos.
+
 ## Cómo circulan los archivos
 
 - **Al cargar:** el servidor pide a Drive una sesión de carga y el **navegador

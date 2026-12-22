@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { History, Printer, CheckCircle2 } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
+import { fechaHora } from "@/lib/fechas";
 import { apruebaTRD, elabora, gestionaUsuarios } from "@/lib/roles";
 import { rolDelUsuario } from "@/lib/auth/roles-server";
 import { listOficinas } from "@/services/oficinas";
 import { listUnidades } from "@/services/unidades";
 import { getPerfilActual } from "@/services/perfiles";
 import {
+  estadoTrdOficina,
   listSeriesPorOficina,
   listAprobaciones,
   listSeriesTodas,
@@ -103,8 +105,7 @@ export default async function TrdPage({
       ])
     : [[], []];
 
-  const estado: EstadoTrd =
-    aprobaciones[0]?.estado ?? series[0]?.estado_aprobacion ?? "borrador";
+  const estado = estadoTrdOficina(aprobaciones, series);
 
   const gestionTrd = (
     <div className="flex flex-col gap-6">
@@ -249,7 +250,7 @@ export default async function TrdPage({
                           {labelDe(ESTADO_TRD_LABELS, a.estado)}
                         </span>
                         <span className="text-xs text-muted-foreground">
-                          {new Date(a.creado_en).toLocaleString("es-CO")} ·{" "}
+                          {fechaHora(a.creado_en)} ·{" "}
                           {a.autor ?? "—"}
                         </span>
                       </span>

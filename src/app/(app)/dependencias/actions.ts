@@ -61,12 +61,23 @@ export async function eliminarOficina(formData: FormData) {
 /** Asigna un responsable a una oficina. */
 export async function agregarResponsable(formData: FormData) {
   const supabase = await requireCapacidad(apruebaTRD);
+  const oficina_id = str(formData.get("oficina_id"));
+  const usuario_id = str(formData.get("usuario_id"));
+  const es_principal = str(formData.get("es_principal")) === "1";
+
+  // Solo puede haber un principal por oficina (índice único): el anterior cede.
+  if (es_principal) {
+    const { error } = await supabase
+      .from("responsables_oficina")
+      .update({ es_principal: false })
+      .eq("oficina_id", oficina_id)
+      .eq("es_principal", true)
+      .neq("usuario_id", usuario_id);
+    if (error) throw new Error(error.message);
+  }
+
   const { error } = await supabase.from("responsables_oficina").upsert(
-    {
-      oficina_id: str(formData.get("oficina_id")),
-      usuario_id: str(formData.get("usuario_id")),
-      es_principal: str(formData.get("es_principal")) === "1",
-    },
+    { oficina_id, usuario_id, es_principal },
     { onConflict: "oficina_id,usuario_id" },
   );
   if (error) throw new Error(error.message);

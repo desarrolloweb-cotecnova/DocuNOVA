@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { APP_NAME } from "@/lib/config";
+import { fechaHora } from "@/lib/fechas";
 import { requireAuth } from "@/lib/auth/guard";
 import { listUnidades } from "@/services/unidades";
 import { listOficinas } from "@/services/oficinas";
@@ -74,7 +75,7 @@ export default async function ImprimirFondoPage() {
   ]);
 
   const arbol = construirFondo(unidades, oficinas, series, documentos);
-  const generado = new Date().toLocaleString("es-CO", {
+  const generado = fechaHora(new Date(), {
     dateStyle: "long",
     timeStyle: "short",
   });

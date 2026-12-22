@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Bell, CheckCheck } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
+import { fechaHora } from "@/lib/fechas";
 import { listMisNotificaciones } from "@/services/notificaciones";
 import { TIPO_NOTIFICACION_LABELS, labelDe } from "@/lib/tipos";
 import { notificacionHref } from "@/lib/notificaciones";
@@ -71,7 +72,7 @@ export default async function NotificacionesPage() {
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {labelDe(TIPO_NOTIFICACION_LABELS, n.tipo)} ·{" "}
-                          {new Date(n.creado_en).toLocaleString("es-CO")}
+                          {fechaHora(n.creado_en)}
                         </p>
                         {n.mensaje && (
                           <p className="mt-1 text-xs text-muted-foreground">
@@ -111,7 +112,7 @@ export default async function NotificacionesPage() {
                         <p className="text-sm">{n.asunto}</p>
                         <p className="text-xs text-muted-foreground">
                           {labelDe(TIPO_NOTIFICACION_LABELS, n.tipo)} ·{" "}
-                          {new Date(n.creado_en).toLocaleString("es-CO")}
+                          {fechaHora(n.creado_en)}
                         </p>
                       </Link>
                     </li>

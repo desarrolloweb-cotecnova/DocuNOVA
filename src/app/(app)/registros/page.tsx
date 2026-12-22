@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
-import { Plus, FileStack } from "lucide-react";
+import Link from "next/link";
 import { APP_NAME } from "@/lib/config";
 import { creaRegistros, gestionaUsuarios } from "@/lib/roles";
 import { rolDelUsuario } from "@/lib/auth/roles-server";
 import { listOficinas } from "@/services/oficinas";
 import { listUnidades } from "@/services/unidades";
 import { getPerfilActual } from "@/services/perfiles";
-import { listDocumentosActivos } from "@/services/documentos";
 import { listRegistrosPorOficina } from "@/services/registros";
-import { TIPO_DOCUMENTO_LABELS, labelDe, type Unidad } from "@/lib/tipos";
+import type { Unidad } from "@/lib/tipos";
 import { FiltroDependencia } from "@/components/filtro-dependencia";
 import { TablaRegistros } from "@/components/tabla-registros";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SubmitButton } from "@/components/ui/submit-button";
-import { crearRegistro } from "./actions";
 
 export const metadata: Metadata = {
   title: `Registros — ${APP_NAME}`,
@@ -55,12 +51,7 @@ export default async function RegistrosPage({
   const oficinaId =
     oficina && oficinasVisibles.some((o) => o.id === oficina) ? oficina : null;
 
-  const [documentos, registros] = oficinaId
-    ? await Promise.all([
-        listDocumentosActivos(oficinaId),
-        listRegistrosPorOficina(oficinaId),
-      ])
-    : [[], []];
+  const registros = oficinaId ? await listRegistrosPorOficina(oficinaId) : [];
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
@@ -82,62 +73,18 @@ export default async function RegistrosPage({
         </p>
       ) : (
         <>
-          {/* Documentos disponibles para crear registros */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                Documentos disponibles
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {documentos.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No hay documentos activos en esta dependencia.
-                </p>
-              ) : (
-                <ul className="divide-y">
-                  {documentos.map((d) => (
-                    <li
-                      key={d.id}
-                      className="flex items-center justify-between gap-3 py-3 text-sm"
-                    >
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-1.5 font-medium">
-                          <FileStack className="size-4 text-muted-foreground" />
-                          {d.nombre}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {labelDe(TIPO_DOCUMENTO_LABELS, d.tipo)}
-                        </span>
-                      </span>
-                      {puedeRegistrar && (
-                        <form action={crearRegistro}>
-                          <input
-                            type="hidden"
-                            name="documento_id"
-                            value={d.id}
-                          />
-                          <input
-                            type="hidden"
-                            name="oficina_id"
-                            value={oficinaId}
-                          />
-                          <SubmitButton
-                            size="sm"
-                            textoPendiente="Registrando…"
-                            exito="Registro creado."
-                          >
-                            <Plus className="size-4" />
-                            Registrar
-                          </SubmitButton>
-                        </form>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+          {puedeRegistrar && (
+            <p className="text-sm text-muted-foreground">
+              Para adjuntar o diligenciar un documento, ve a{" "}
+              <Link
+                href={`/documentos?oficina=${oficinaId}`}
+                className="text-primary hover:underline"
+              >
+                Documentos
+              </Link>
+              .
+            </p>
+          )}
 
           {/* Tabla de registros con búsqueda */}
           <TablaRegistros registros={registros} puedeActuar={puedeRegistrar} />

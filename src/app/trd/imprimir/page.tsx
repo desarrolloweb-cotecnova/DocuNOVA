@@ -2,10 +2,15 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { APP_NAME } from "@/lib/config";
+import { fechaHora } from "@/lib/fechas";
 import { requireAuth } from "@/lib/auth/guard";
 import { getOficina } from "@/services/oficinas";
 import { listUnidades } from "@/services/unidades";
-import { listSeriesPorOficina } from "@/services/series";
+import {
+  estadoTrdOficina,
+  listAprobaciones,
+  listSeriesPorOficina,
+} from "@/services/series";
 import {
   ESTADO_TRD_LABELS,
   NIVEL_SERIE_LABELS,
@@ -31,10 +36,11 @@ export default async function ImprimirTrdPage({
   const { oficina } = await searchParams;
   if (!oficina) notFound();
 
-  const [of, unidades, series] = await Promise.all([
+  const [of, unidades, series, aprobaciones] = await Promise.all([
     getOficina(oficina),
     listUnidades(),
     listSeriesPorOficina(oficina),
+    listAprobaciones(oficina),
   ]);
   if (!of) notFound();
 
@@ -49,8 +55,8 @@ export default async function ImprimirTrdPage({
     ? porId.get(macro.padre_id)
     : undefined;
 
-  const estado = series[0]?.estado_aprobacion ?? "borrador";
-  const generado = new Date().toLocaleString("es-CO", {
+  const estado = estadoTrdOficina(aprobaciones, series);
+  const generado = fechaHora(new Date(), {
     dateStyle: "long",
     timeStyle: "short",
   });

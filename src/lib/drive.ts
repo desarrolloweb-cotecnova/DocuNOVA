@@ -4,19 +4,27 @@ import { createSign } from "node:crypto";
  * Integración con Google Drive para el módulo de Memoria Corporativa.
  *
  * Los archivos se guardan en una carpeta del Drive institucional
- * (docunova@cotecnova.edu.co) usando una cuenta de servicio de Google Cloud.
- * La app nunca ve la contraseña de la cuenta: firma un JWT con la clave privada
- * de la cuenta de servicio y lo canjea por un token de acceso.
+ * (docunova@cotecnova.edu.co). La app nunca ve la contraseña de la cuenta: usa
+ * una autorización OAuth de docunova o una cuenta de servicio de Google Cloud.
  *
- * Variables de entorno (ver docs/DRIVE.md):
+ * Dos formas de autenticarse (ver docs/DRIVE.md); basta una:
+ *
+ * A) Autorización OAuth de la cuenta docunova (no requiere administrador):
+ *   GOOGLE_DRIVE_OAUTH_CLIENT_ID      ID de cliente OAuth (tipo "App de escritorio")
+ *   GOOGLE_DRIVE_OAUTH_CLIENT_SECRET  secreto de ese cliente
+ *   GOOGLE_DRIVE_REFRESH_TOKEN        token de actualización obtenido una vez con
+ *                                     `node scripts/drive-autorizar.mjs`
+ *
+ * B) Cuenta de servicio (requiere unidad compartida o delegación de dominio):
  *   GOOGLE_DRIVE_CLIENT_EMAIL  correo de la cuenta de servicio
  *   GOOGLE_DRIVE_PRIVATE_KEY   clave privada PEM de la cuenta de servicio
- *   GOOGLE_DRIVE_FOLDER_ID     ID de la carpeta destino en Drive
  *   GOOGLE_DRIVE_SUBJECT       (opcional) usuario a suplantar con delegación
- *                              de dominio, p. ej. docunova@cotecnova.edu.co
  *
- * Si faltan las tres primeras, `driveConfigurado()` devuelve false y el módulo
- * de Memoria sigue guardando en el bucket 'memoria' de Supabase Storage.
+ * En ambos casos:
+ *   GOOGLE_DRIVE_FOLDER_ID     ID de la carpeta destino en Drive
+ *
+ * Si A tiene sus tres variables se usa A. Sin credenciales o sin carpeta,
+ * `driveConfigurado()` devuelve false y Memoria sigue en Supabase Storage.
  */
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -31,28 +39,48 @@ export type DriveArchivo = {
   size: number | null;
   webViewLink: string | null;
   parents: string[];
+  /** SHA-256 del contenido calculado por Drive (base del hash de la firma). */
+  sha256: string | null;
 };
 
-type Config = {
-  clientEmail: string;
-  privateKey: string;
-  folderId: string;
-  subject: string | null;
-};
+type Config = { folderId: string } & (
+  | {
+      modo: "oauth";
+      clientId: string;
+      clientSecret: string;
+      refreshToken: string;
+    }
+  | {
+      modo: "cuenta_servicio";
+      clientEmail: string;
+      privateKey: string;
+      subject: string | null;
+    }
+);
 
 function leerConfig(): Config | null {
+  const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID?.trim();
+  if (!folderId) return null;
+
+  const clientId = process.env.GOOGLE_DRIVE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_DRIVE_OAUTH_CLIENT_SECRET?.trim();
+  const refreshToken = process.env.GOOGLE_DRIVE_REFRESH_TOKEN?.trim();
+  if (clientId && clientSecret && refreshToken) {
+    return { modo: "oauth", folderId, clientId, clientSecret, refreshToken };
+  }
+
   const clientEmail = process.env.GOOGLE_DRIVE_CLIENT_EMAIL?.trim();
   // En Vercel la clave se pega en una sola línea con "\n" literales.
   const privateKey = process.env.GOOGLE_DRIVE_PRIVATE_KEY?.replace(
     /\\n/g,
     "\n",
   ).trim();
-  const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID?.trim();
-  if (!clientEmail || !privateKey || !folderId) return null;
+  if (!clientEmail || !privateKey) return null;
   return {
+    modo: "cuenta_servicio",
+    folderId,
     clientEmail,
     privateKey,
-    folderId,
     subject: process.env.GOOGLE_DRIVE_SUBJECT?.trim() || null,
   };
 }
@@ -71,8 +99,8 @@ function requerirConfig(): Config {
   const cfg = leerConfig();
   if (!cfg) {
     throw new Error(
-      "Google Drive no está configurado: faltan GOOGLE_DRIVE_CLIENT_EMAIL, " +
-        "GOOGLE_DRIVE_PRIVATE_KEY o GOOGLE_DRIVE_FOLDER_ID (ver docs/DRIVE.md).",
+      "Google Drive no está configurado: falta GOOGLE_DRIVE_FOLDER_ID o las " +
+        "credenciales (OAuth o cuenta de servicio; ver docs/DRIVE.md).",
     );
   }
   return cfg;
@@ -86,14 +114,16 @@ function base64url(valor: string | Buffer): string {
     .replace(/=+$/, "");
 }
 
-/** Token de acceso vigente, memorizado hasta poco antes de que expire. */
-let cache: { token: string; expiraEn: number } | null = null;
-
-async function accessToken(): Promise<string> {
-  const ahora = Math.floor(Date.now() / 1000);
-  if (cache && cache.expiraEn > ahora + 60) return cache.token;
-
-  const cfg = requerirConfig();
+/** Cuerpo de la solicitud de token según el modo de autenticación. */
+function solicitudToken(cfg: Config, ahora: number): URLSearchParams {
+  if (cfg.modo === "oauth") {
+    return new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      refresh_token: cfg.refreshToken,
+    });
+  }
   const encabezado = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const cuerpo = base64url(
     JSON.stringify({
@@ -112,14 +142,23 @@ async function accessToken(): Promise<string> {
       .update(`${encabezado}.${cuerpo}`)
       .sign(cfg.privateKey),
   );
+  return new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    assertion: `${encabezado}.${cuerpo}.${firma}`,
+  });
+}
+
+/** Token de acceso vigente, memorizado hasta poco antes de que expire. */
+let cache: { token: string; expiraEn: number } | null = null;
+
+async function accessToken(): Promise<string> {
+  const ahora = Math.floor(Date.now() / 1000);
+  if (cache && cache.expiraEn > ahora + 60) return cache.token;
 
   const res = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${encabezado}.${cuerpo}.${firma}`,
-    }),
+    body: solicitudToken(requerirConfig(), ahora),
   });
   const datos = (await res.json()) as {
     access_token?: string;
@@ -154,11 +193,14 @@ export async function iniciarCargaReanudable({
   mimeType,
   descripcion,
   origen,
+  carpetaId,
 }: {
   nombre: string;
   mimeType: string;
   descripcion?: string | null;
   origen: string;
+  /** Carpeta destino; por defecto, la raíz institucional. */
+  carpetaId?: string;
 }): Promise<string> {
   const cfg = requerirConfig();
   const res = await fetch(
@@ -174,7 +216,7 @@ export async function iniciarCargaReanudable({
       },
       body: JSON.stringify({
         name: nombre,
-        parents: [cfg.folderId],
+        parents: [carpetaId ?? cfg.folderId],
         ...(descripcion ? { description: descripcion } : {}),
       }),
     },
@@ -188,13 +230,66 @@ export async function iniciarCargaReanudable({
   return url;
 }
 
+const MIME_CARPETA = "application/vnd.google-apps.folder";
+
+/** Busca una subcarpeta por nombre dentro de `padreId`; la crea si no existe. */
+export async function asegurarCarpeta(nombre: string, padreId: string): Promise<string> {
+  const token = await accessToken();
+  const escapado = nombre.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const q =
+    `name = '${escapado}' and '${padreId}' in parents and ` +
+    `mimeType = '${MIME_CARPETA}' and trashed = false`;
+  const busqueda = await fetch(
+    `${API}/files?q=${encodeURIComponent(q)}&fields=files(id)` +
+      // Si una carga simultánea duplicó la carpeta, siempre se usa la más antigua.
+      "&orderBy=createdTime&supportsAllDrives=true&includeItemsFromAllDrives=true",
+    { headers: { authorization: `Bearer ${token}` } },
+  );
+  // Si la búsqueda falla no se crea nada: duplicaría una carpeta que ya existe.
+  if (!busqueda.ok) {
+    throw new Error(
+      `No se pudo buscar la carpeta "${nombre}" en Drive (${busqueda.status}).`,
+    );
+  }
+  const { files } = (await busqueda.json()) as { files?: { id: string }[] };
+  if (files?.[0]) return files[0].id;
+  const res = await fetch(`${API}/files?supportsAllDrives=true&fields=id`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json; charset=UTF-8",
+    },
+    body: JSON.stringify({
+      name: nombre,
+      mimeType: MIME_CARPETA,
+      parents: [padreId],
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `No se pudo crear la carpeta "${nombre}" en Drive (${res.status}).`,
+    );
+  }
+  return ((await res.json()) as { id: string }).id;
+}
+
+/**
+ * Garantiza la ruta de carpetas `segmentos[0] / segmentos[1] / …` bajo la
+ * carpeta institucional y devuelve el ID de la última.
+ */
+export async function asegurarRutaCarpetas(segmentos: string[]): Promise<string> {
+  let padre = carpetaDrive();
+  for (const s of segmentos) padre = await asegurarCarpeta(s, padre);
+  return padre;
+}
+
 /** Metadatos de un archivo, o null si no existe o no es accesible. */
 export async function obtenerArchivo(
   fileId: string,
 ): Promise<DriveArchivo | null> {
   const res = await fetch(
     `${API}/files/${encodeURIComponent(fileId)}` +
-      "?supportsAllDrives=true&fields=id,name,mimeType,size,webViewLink,parents",
+      "?supportsAllDrives=true&fields=id,name,mimeType,size,webViewLink,parents,sha256Checksum",
     { headers: { authorization: `Bearer ${await accessToken()}` } },
   );
   if (!res.ok) return null;
@@ -205,6 +300,7 @@ export async function obtenerArchivo(
     size?: string;
     webViewLink?: string;
     parents?: string[];
+    sha256Checksum?: string;
   };
   return {
     id: d.id,
@@ -213,6 +309,7 @@ export async function obtenerArchivo(
     size: d.size ? Number(d.size) : null,
     webViewLink: d.webViewLink ?? null,
     parents: d.parents ?? [],
+    sha256: d.sha256Checksum ?? null,
   };
 }
 

@@ -106,7 +106,7 @@ export async function filasDocumentos(): Promise<Fila[]> {
       supabase
         .from("documentos")
         .select(
-          "oficina_id, serie_id, codigo, nombre, tipo, es_publico, estado, url_plantilla, requiere_descarga",
+          "oficina_id, serie_id, codigo, nombre, tipo, estado, url_plantilla",
         )
         .order("nombre"),
     ]);
@@ -127,9 +127,7 @@ export async function filasDocumentos(): Promise<Fila[]> {
     codigo: txt(d.codigo),
     nombre: d.nombre,
     tipo: d.tipo,
-    es_publico: siNo(d.es_publico),
     estado: d.estado,
     url_plantilla: txt(d.url_plantilla),
-    requiere_descarga: siNo(d.requiere_descarga),
   }));
 }

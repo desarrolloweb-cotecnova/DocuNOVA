@@ -66,9 +66,13 @@ export async function crearSerie(formData: FormData) {
 /** Actualiza una entrada de TRD. */
 export async function actualizarSerie(formData: FormData) {
   const supabase = await requireCapacidad(elabora);
+  const campos = camposSerie(formData);
+  const { codigo, nombre, nivel, padre_id } = campos;
   const { error } = await supabase
     .from("series")
-    .update(camposSerie(formData))
+    // Solo el formulario de subserie trae retención, soporte y disposición; en
+    // los demás niveles enviarlos vacíos borraría lo cargado por Excel.
+    .update(nivel === "subserie" ? campos : { codigo, nombre, nivel, padre_id })
     .eq("id", str(formData.get("id")));
   if (error) throw new Error(error.message);
   revalidatePath("/trd");
@@ -221,16 +225,20 @@ export async function importarTRD(
     return id;
   }
 
-  // Resolver id de una serie por (oficina, código) para enlazar padres.
+  // Resolver id del padre por (oficina, código). El código puede repetirse entre
+  // niveles, así que se limita a los que pueden ser padre (el más cercano primero).
   async function serieId(
     oficina: string,
     codigo: string,
+    nivelHijo: NivelSerie,
   ): Promise<string | null> {
     const { data } = await supabase
       .from("series")
       .select("id")
       .eq("oficina_id", oficina)
       .eq("codigo", codigo)
+      .in("nivel", nivelHijo === "tipo" ? ["serie", "subserie"] : ["serie"])
+      .order("nivel", { ascending: false })
       .limit(1)
       .maybeSingle();
     return data?.id ?? null;
@@ -264,7 +272,7 @@ export async function importarTRD(
       }
       let padre_id: string | null = null;
       if (f.padre_codigo) {
-        padre_id = await serieId(ofId, f.padre_codigo);
+        padre_id = await serieId(ofId, f.padre_codigo, nivel);
         if (!padre_id) {
           errores.push(
             `Fila ${linea}: no se encontró el padre "${f.padre_codigo}" en la oficina.`,

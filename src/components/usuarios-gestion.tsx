@@ -35,8 +35,11 @@ export function UsuariosGestion({
 }) {
   const [editando, setEditando] = useState<PerfilListado | null>(null);
 
-  // El jefe inmediato es un usuario marcado como responsable de proceso.
-  const responsables = perfiles.filter((p) => p.es_responsable);
+  // El jefe inmediato es un usuario marcado como responsable de proceso; el ya
+  // asignado se conserva aunque dejara de serlo, para no borrarlo al guardar.
+  const responsables = perfiles.filter(
+    (p) => p.es_responsable || p.usuario_id === editando?.supervisor_id,
+  );
 
   return (
     <div className="overflow-x-auto">
@@ -229,9 +232,15 @@ function ModalEditar({
             <select
               id="ep-rol"
               name="rol"
-              defaultValue={perfil.rol}
+              required
+              // 'pendiente' no es asignable: sin esta opción vacía, el navegador
+              // preseleccionaría la primera (superadministrador).
+              defaultValue={perfil.rol === "pendiente" ? "" : perfil.rol}
               className="h-9 rounded-md border border-input bg-background px-2 text-sm"
             >
+              <option value="" disabled>
+                Elige un rol…
+              </option>
               {ROLES_ASIGNABLES.map((r) => (
                 <option key={r} value={r}>
                   {roleLabel(r)}

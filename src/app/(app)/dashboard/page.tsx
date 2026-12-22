@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { APP_NAME } from "@/lib/config";
+import { fechaCorta } from "@/lib/fechas";
 import { roleLabel, apruebaTRD, gestionaUsuarios } from "@/lib/roles";
 import { getPerfilActual } from "@/services/perfiles";
 import { listRegistrosRecientes } from "@/services/registros";
@@ -33,10 +34,16 @@ export default async function PanelPage() {
     listRegistrosRecientes(5),
   ]);
 
-  const { count: docsCount } = await supabase
-    .from("documentos")
-    .select("*", { count: "exact", head: true })
-    .eq("estado", "activo");
+  const [{ count: docsCount }, { count: misRegistros }] = await Promise.all([
+    supabase
+      .from("documentos")
+      .select("*", { count: "exact", head: true })
+      .eq("estado", "activo"),
+    supabase
+      .from("registros")
+      .select("*", { count: "exact", head: true })
+      .eq("usuario_id", user?.id ?? ""),
+  ]);
 
   const rol = perfil?.rol ?? null;
 
@@ -104,7 +111,7 @@ export default async function PanelPage() {
         <StatCard
           icon={<ClipboardCheck className="size-5" />}
           label="Mis registros"
-          value={String(recientes.length)}
+          value={String(misRegistros ?? 0)}
         />
         <StatCard
           icon={<FileStack className="size-5" />}
@@ -145,7 +152,7 @@ export default async function PanelPage() {
                   </span>
                   <span className="ml-4 shrink-0 text-xs text-muted-foreground">
                     {labelDe(ESTADO_REGISTRO_LABELS, r.estado)} ·{" "}
-                    {new Date(r.creado_en).toLocaleDateString("es-CO")}
+                    {fechaCorta(r.creado_en)}
                   </span>
                 </li>
               ))}

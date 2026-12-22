@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ESTADO_REGISTRO_LABELS, labelDe } from "@/lib/tipos";
+import { fechaCorta } from "@/lib/fechas";
 import type { ResultadoConsulta } from "@/services/consulta";
 
 /**
@@ -70,7 +71,7 @@ export function TablaConsulta({
                     <td className="py-2">{r.dependencia ?? "—"}</td>
                     <td className="py-2">{r.documento ?? "—"}</td>
                     <td className="py-2 text-muted-foreground">
-                      {new Date(r.fecha).toLocaleDateString("es-CO")}
+                      {fechaCorta(r.fecha)}
                     </td>
                     <td className="py-2">
                       {labelDe(ESTADO_REGISTRO_LABELS, r.estado)}

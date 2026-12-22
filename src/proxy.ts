@@ -35,12 +35,20 @@ export async function proxy(request: NextRequest) {
   const { response, user } = await updateSession(request);
   const { pathname } = request.nextUrl;
 
+  // Si la sesión se acaba de renovar, la redirección debe llevar las cookies
+  // nuevas; sin ellas el navegador conserva un token ya usado y pierde la sesión.
+  const redirigir = (url: URL) => {
+    const redireccion = NextResponse.redirect(url);
+    for (const c of response.cookies.getAll()) redireccion.cookies.set(c);
+    return redireccion;
+  };
+
   // Usuario autenticado pero fuera del dominio permitido -> cerrar sesión.
   if (user && !isAllowedEmail(user.email)) {
     const signOutUrl = request.nextUrl.clone();
     signOutUrl.pathname = "/auth/signout";
     signOutUrl.search = "?reason=domain";
-    return NextResponse.redirect(signOutUrl);
+    return redirigir(signOutUrl);
   }
 
   // Sesión que superó la ventana máxima -> cerrar sesión y volver al login.
@@ -50,7 +58,7 @@ export async function proxy(request: NextRequest) {
     const signOutUrl = request.nextUrl.clone();
     signOutUrl.pathname = "/auth/signout";
     signOutUrl.search = `?reason=${SESSION_EXPIRED_REASON}`;
-    return NextResponse.redirect(signOutUrl);
+    return redirigir(signOutUrl);
   }
 
   // Rutas privadas sin sesión -> login.
@@ -58,7 +66,7 @@ export async function proxy(request: NextRequest) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";
-    return NextResponse.redirect(loginUrl);
+    return redirigir(loginUrl);
   }
 
   // Usuario autenticado que visita /login -> enviarlo a la app.
@@ -66,7 +74,7 @@ export async function proxy(request: NextRequest) {
     const homeUrl = request.nextUrl.clone();
     homeUrl.pathname = "/dashboard";
     homeUrl.search = "";
-    return NextResponse.redirect(homeUrl);
+    return redirigir(homeUrl);
   }
 
   return response;

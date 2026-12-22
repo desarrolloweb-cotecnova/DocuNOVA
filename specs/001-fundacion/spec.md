@@ -43,7 +43,9 @@ notificaciones.
   verificar en la sesión actual, es llevado a `/mfa/verify`.
 - **CA-5.** Solo tras alcanzar el nivel `aal2` (segundo factor verificado) el
   usuario accede al panel.
-- **CA-6.** El usuario puede cerrar sesión desde el panel.
+- **CA-6.** El usuario puede cerrar sesión desde el panel. Al hacerlo se borran
+  del navegador las cookies de sesión y de "Ver como", el almacenamiento local y
+  la caché de la aplicación.
 
 ### Gestión de usuarios
 

@@ -20,6 +20,7 @@ import {
 } from "@/app/(app)/memoria/actions";
 import { MemoriaAcciones } from "@/components/memoria-acciones";
 import { SELECT_CLASS, formatoTamano } from "@/components/memoria-campos";
+import { fechaCorta } from "@/lib/fechas";
 import {
   ESTADO_MEMORIA_LABELS,
   VISIBILIDADES_MEMORIA,
@@ -320,7 +321,7 @@ export function MemoriaLista({
                       {d.cargador_nombre ?? "—"}
                     </td>
                     <td className="py-3 whitespace-nowrap text-muted-foreground">
-                      {new Date(d.creado_en).toLocaleDateString("es-CO")}
+                      {fechaCorta(d.creado_en)}
                     </td>
                     <td className="py-3">
                       <span

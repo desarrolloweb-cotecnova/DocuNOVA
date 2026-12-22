@@ -1,17 +1,12 @@
 import { Plus, FileText } from "lucide-react";
-import { SubmitButton } from "@/components/ui/submit-button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
-  TIPOS_DOCUMENTO,
-  TIPO_DOCUMENTO_LABELS,
   ESTADO_DOCUMENTO_LABELS,
   labelDe,
   type Serie,
 } from "@/lib/tipos";
 import type { DocumentoListado } from "@/services/documentos";
 import { EtiquetaNivel } from "@/components/nivel-serie";
-import { crearDocumento } from "@/app/(app)/documentos/actions";
+import { FormNuevoDocumento } from "@/components/form-nuevo-documento";
 
 /**
  * Árbol de la TRD (serie → subserie → tipo) del módulo de Documentos. Frente a
@@ -147,69 +142,9 @@ function NodoDoc({
             <Plus className="size-3.5" />
             Agregar documento
           </summary>
-          <FormDocumento oficinaId={oficinaId} serieId={unidad.id} />
+          <FormNuevoDocumento oficinaId={oficinaId} serieId={unidad.id} />
         </details>
       )}
     </div>
-  );
-}
-
-function FormDocumento({
-  oficinaId,
-  serieId,
-}: {
-  oficinaId: string;
-  serieId: string;
-}) {
-  return (
-    <form action={crearDocumento} className="mt-2 grid gap-3 sm:grid-cols-2">
-      <input type="hidden" name="oficina_id" value={oficinaId} />
-      <input type="hidden" name="serie_id" value={serieId} />
-      <div className="flex flex-col gap-1 sm:col-span-2">
-        <Label>Nombre</Label>
-        <Input name="nombre" required />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label>Código</Label>
-        <Input name="codigo" />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label>Tipo</Label>
-        <select
-          name="tipo"
-          defaultValue="diligenciable"
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-        >
-          {TIPOS_DOCUMENTO.map((t) => (
-            <option key={t} value={t}>
-              {TIPO_DOCUMENTO_LABELS[t]}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="flex flex-col gap-1 sm:col-span-2">
-        <Label>URL de plantilla</Label>
-        <Input name="url_plantilla" placeholder="https://…" />
-      </div>
-      <div className="flex items-center gap-4 sm:col-span-2">
-        <label className="flex items-center gap-1.5 text-sm">
-          <input type="checkbox" name="es_publico" value="1" />
-          Público
-        </label>
-        <label className="flex items-center gap-1.5 text-sm">
-          <input type="checkbox" name="requiere_descarga" value="1" />
-          Requiere descarga
-        </label>
-      </div>
-      <div className="sm:col-span-2">
-        <SubmitButton
-          size="sm"
-          textoPendiente="Creando…"
-          exito="Documento creado."
-        >
-          Crear documento
-        </SubmitButton>
-      </div>
-    </form>
   );
 }

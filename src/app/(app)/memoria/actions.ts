@@ -295,7 +295,8 @@ export async function registrarDocumento(
       archivo_tamano: archivo.size,
     });
     if (error) {
-      await eliminarArchivo(archivo.id); // no deja el archivo huérfano
+      // No deja el archivo huérfano; si es duplicado, pertenece a otro registro.
+      if (error.code !== "23505") await eliminarArchivo(archivo.id);
       return { ok: false, mensaje: error.message };
     }
   } else if (ruta) {
@@ -315,7 +316,9 @@ export async function registrarDocumento(
       .select("id")
       .single();
     if (error || !fila) {
-      await supabase.storage.from(BUCKET).remove([ruta]);
+      if (error?.code !== "23505") {
+        await supabase.storage.from(BUCKET).remove([ruta]);
+      }
       return { ok: false, mensaje: error?.message ?? "No se pudo registrar." };
     }
 

@@ -75,7 +75,8 @@ export default function EnrollMfaPage() {
       }
 
       setFactorId(data.id);
-      setQrCode(data.totp.qr_code);
+      // El SVG de Supabase termina en salto de línea y next/image lo rechaza.
+      setQrCode(data.totp.qr_code.trim());
       setSecret(data.totp.secret);
       setStatus("ready");
     }

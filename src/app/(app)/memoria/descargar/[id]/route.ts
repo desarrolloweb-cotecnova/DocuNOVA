@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/guard";
 import { descargarArchivo } from "@/lib/drive";
 
 /**
@@ -18,7 +18,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const supabase = await createClient();
+  const { supabase } = await requireAuth();
 
   const { data: doc } = await supabase
     .from("memoria_documentos")
@@ -41,12 +41,18 @@ export async function GET(
         { status: 502 },
       );
     }
+    // El tipo lo declaró quien subió el archivo: solo se muestran en línea los
+    // que no pueden ejecutar código en el dominio de la app (p. ej. HTML).
+    const tipo =
+      respuesta.headers.get("content-type") ?? "application/octet-stream";
+    const enLinea = /^(application\/pdf|image\/(png|jpeg)|text\/plain)\b/.test(
+      tipo,
+    );
     return new NextResponse(respuesta.body, {
       headers: {
-        "content-type":
-          respuesta.headers.get("content-type") ?? "application/octet-stream",
-        // `inline` para que el navegador lo muestre cuando el tipo lo permite.
-        "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(
+        "content-type": tipo,
+        "x-content-type-options": "nosniff",
+        "content-disposition": `${enLinea ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(
           doc.archivo_nombre,
         )}`,
         "cache-control": "private, no-store",

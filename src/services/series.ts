@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import type { AprobacionTrd, Serie } from "@/lib/tipos";
+import type { AprobacionTrd, EstadoTrd, Serie } from "@/lib/tipos";
 
 /** Series de una oficina, ordenadas por código (árbol serie/subserie/tipo). */
 export async function listSeriesPorOficina(
@@ -30,6 +30,19 @@ export async function getSerie(id: string): Promise<Serie | null> {
     .eq("id", id)
     .maybeSingle();
   return (data as Serie | null) ?? null;
+}
+
+/**
+ * Estado de la TRD de una oficina: el del último evento de aprobación. No vale
+ * mirar una serie cualquiera, porque las agregadas después nacen en borrador.
+ */
+export function estadoTrdOficina(
+  aprobaciones: Pick<AprobacionTrd, "estado">[],
+  series: Pick<Serie, "estado_aprobacion">[],
+): EstadoTrd {
+  return (
+    aprobaciones[0]?.estado ?? series[0]?.estado_aprobacion ?? "borrador"
+  );
 }
 
 /** Historial de aprobación de la TRD de una oficina, con el autor. */

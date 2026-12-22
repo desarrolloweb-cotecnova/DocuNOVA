@@ -1,13 +1,35 @@
 import type { Metadata } from "next";
-import { Trash2 } from "lucide-react";
+import Link from "next/link";
+import {
+  FilePen,
+  FileStack,
+  ListChecks,
+  PenLine,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/config";
-import { apruebaTRD, elabora, gestionaUsuarios } from "@/lib/roles";
+import {
+  apruebaTRD,
+  creaRegistros,
+  elabora,
+  gestionaUsuarios,
+} from "@/lib/roles";
 import { rolDelUsuario } from "@/lib/auth/roles-server";
 import { listOficinas } from "@/services/oficinas";
 import { listUnidades } from "@/services/unidades";
 import { getPerfilActual } from "@/services/perfiles";
 import { listDocumentosPorOficina } from "@/services/documentos";
-import { listSeriesPorOficina } from "@/services/series";
+import { listRegistrosPorOficina } from "@/services/registros";
+import { CargaPlantilla } from "@/components/carga-plantilla";
+import { DecidirAprobacion } from "@/components/aprobacion-controles";
+import { listPendientesDeMiFirma } from "@/services/aprobaciones-registros";
+import {
+  estadoTrdOficina,
+  listAprobaciones,
+  listSeriesPorOficina,
+} from "@/services/series";
 import {
   TIPO_DOCUMENTO_LABELS,
   ESTADO_DOCUMENTO_LABELS,
@@ -35,14 +57,16 @@ export default async function DocumentosPage({
   searchParams: Promise<{ oficina?: string }>;
 }) {
   const { oficina } = await searchParams;
-  const [rol, perfil, oficinas, unidades] = await Promise.all([
+  const [rol, perfil, oficinas, unidades, pendientesFirma] = await Promise.all([
     rolDelUsuario(),
     getPerfilActual(),
     listOficinas(),
     listUnidades(),
+    listPendientesDeMiFirma(),
   ]);
   const puedeElaborar = elabora(rol);
   const puedeAprobar = apruebaTRD(rol);
+  const puedeRegistrar = creaRegistros(rol);
 
   // superadmin/rector/administrador ven todos los procesos; el resto queda
   // limitado a su propio proceso (perfil.unidad_id). Es un filtro de UI —
@@ -70,17 +94,57 @@ export default async function DocumentosPage({
   const oficinaId =
     oficina && oficinasVisibles.some((o) => o.id === oficina) ? oficina : null;
 
-  const [documentos, series] = oficinaId
+  const [documentos, series, aprobaciones, registros] = oficinaId
     ? await Promise.all([
         listDocumentosPorOficina(oficinaId),
         listSeriesPorOficina(oficinaId),
+        listAprobaciones(oficinaId),
+        listRegistrosPorOficina(oficinaId),
       ])
-    : [[], []];
+    : [[], [], [], []];
 
-  const trdAprobada = series[0]?.estado_aprobacion === "aprobado";
+  // Cuántas veces se ha diligenciado/adjuntado cada documento.
+  const diligenciados = new Map<string, number>();
+  for (const r of registros) {
+    diligenciados.set(r.documento_id, (diligenciados.get(r.documento_id) ?? 0) + 1);
+  }
+
+  const trdAprobada = estadoTrdOficina(aprobaciones, series) === "aprobado";
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      {pendientesFirma.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-1.5 text-base">
+              <PenLine className="size-4" />
+              Pendientes de mi firma ({pendientesFirma.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {pendientesFirma.map((p) => (
+                <li key={p.solicitud_id} className="flex flex-col gap-2 py-3 text-sm">
+                  <span>
+                    <span className="font-medium">{p.documento_nombre}</span>
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {p.autor ?? "Usuario"} · paso {p.orden} de {p.total} ·{" "}
+                    </span>
+                    <Link
+                      href={`/documentos/diligenciar/${p.documento_id}#diligenciados`}
+                      className="text-primary hover:underline"
+                    >
+                      Ver lo diligenciado
+                    </Link>
+                  </span>
+                  <DecidirAprobacion solicitudId={p.solicitud_id} />
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
       {puedeAprobar && (
         <ImportadorExcel
           titulo="Carga masiva de documentos"
@@ -137,7 +201,6 @@ export default async function DocumentosPage({
                           <p className="text-xs text-muted-foreground">
                             {d.codigo ? `${d.codigo} · ` : ""}
                             {d.serie_nombre ?? "Sin serie"}
-                            {d.es_publico ? " · Público" : ""}
                           </p>
                         </td>
                         <td className="py-3">
@@ -156,6 +219,43 @@ export default async function DocumentosPage({
                         </td>
                         <td className="py-3">
                           <div className="flex items-center justify-end gap-2">
+                            <Link
+                              href={`/documentos/diligenciar/${d.id}#diligenciados`}
+                              className="flex items-center gap-1 text-sm text-primary hover:underline"
+                            >
+                              <FileStack className="size-4" />
+                              Diligenciados ({diligenciados.get(d.id) ?? 0})
+                            </Link>
+                            {puedeElaborar && d.tipo === "formato" && (
+                              <CargaPlantilla
+                                documentoId={d.id}
+                                tienePlantilla={Boolean(d.plantilla_drive_file_id)}
+                              />
+                            )}
+                            {puedeRegistrar && d.estado === "activo" && (
+                              <Button asChild size="sm">
+                                <Link href={`/documentos/diligenciar/${d.id}`}>
+                                  {d.tipo === "formulario_electronico" ? (
+                                    <FilePen className="size-4" />
+                                  ) : (
+                                    <Upload className="size-4" />
+                                  )}
+                                  {d.tipo === "formulario_electronico"
+                                    ? "Diligenciar"
+                                    : "Adjuntar"}
+                                </Link>
+                              </Button>
+                            )}
+                            {puedeElaborar &&
+                              d.tipo === "formulario_electronico" && (
+                                <Link
+                                  href={`/documentos/formulario/${d.id}`}
+                                  className="flex items-center gap-1 text-sm text-primary hover:underline"
+                                >
+                                  <ListChecks className="size-4" />
+                                  Campos ({d.campos_formulario.length})
+                                </Link>
+                              )}
                             {puedeAprobar && d.estado !== "activo" && (
                               <form action={setEstadoDocumento}>
                                 <input type="hidden" name="id" value={d.id} />

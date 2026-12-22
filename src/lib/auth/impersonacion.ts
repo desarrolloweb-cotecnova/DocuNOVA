@@ -64,9 +64,13 @@ export async function leerImpersonacion(): Promise<{
   return verificarMarcador(store.get(IMPERSONATOR_COOKIE)?.value);
 }
 
-/** ¿La sesión actual es una impersonación válida? (para omitir el aal2). */
-export async function esSesionImpersonada(): Promise<boolean> {
-  return (await leerImpersonacion()) !== null;
+/**
+ * ¿La sesión de `userId` es una impersonación válida? (para omitir el aal2).
+ * El marcador solo vale para el usuario objetivo: si quedó de otra sesión, no
+ * exime del segundo factor a quien entre después en el mismo navegador.
+ */
+export async function esSesionImpersonada(userId: string): Promise<boolean> {
+  return (await leerImpersonacion())?.objetivoId === userId;
 }
 
 // --- Respaldo/restauración de las cookies de sesión de Supabase --------------
@@ -110,6 +114,19 @@ export async function respaldarYlimpiarSesion(): Promise<void> {
 }
 
 /**
+ * Borra todas las cookies de autenticación: la sesión de Supabase y los rastros
+ * de impersonación (marcador y respaldo de la sesión del administrador).
+ */
+export async function borrarCookiesSesion(): Promise<void> {
+  const store = await cookies();
+  for (const c of store.getAll()) {
+    if (esCookieSesion(c.name)) store.delete(c.name);
+  }
+  store.delete(IMPERSONATOR_COOKIE);
+  store.delete(BACKUP_COOKIE);
+}
+
+/**
  * Restaura las cookies de sesión del administrador desde el respaldo y borra el
  * marcador y el respaldo. Devuelve true si había una sesión que restaurar.
  */
@@ -117,12 +134,7 @@ export async function restaurarSesion(): Promise<boolean> {
   const store = await cookies();
   const respaldo = store.get(BACKUP_COOKIE)?.value;
 
-  // Elimina la sesión del objetivo y los rastros de impersonación.
-  for (const c of store.getAll()) {
-    if (esCookieSesion(c.name)) store.delete(c.name);
-  }
-  store.delete(IMPERSONATOR_COOKIE);
-  store.delete(BACKUP_COOKIE);
+  await borrarCookiesSesion();
 
   if (!respaldo) return false;
   try {

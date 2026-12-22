@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/auth/guard";
 
 function str(v: FormDataEntryValue | null): string {
   return typeof v === "string" ? v.trim() : "";
@@ -20,11 +20,7 @@ function bool(v: FormDataEntryValue | null): boolean {
  * quien edita no es administrador de usuarios, así que enviarlos es seguro.
  */
 export async function actualizarPerfil(formData: FormData) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("No autenticado");
+  const { supabase, user } = await requireAuth();
 
   const { error: e1 } = await supabase
     .from("perfiles")

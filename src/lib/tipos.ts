@@ -133,12 +133,45 @@ export type AprobacionTrd = {
 // -----------------------------------------------------------------------------
 // Documentos y registros
 // -----------------------------------------------------------------------------
-export const TIPOS_DOCUMENTO = ["ruta_cargue", "diligenciable"] as const;
+export const TIPOS_DOCUMENTO = [
+  "consulta",
+  "formato",
+  "formulario_electronico",
+] as const;
 export type TipoDocumento = (typeof TIPOS_DOCUMENTO)[number];
 
 export const TIPO_DOCUMENTO_LABELS: Record<TipoDocumento, string> = {
-  ruta_cargue: "Ruta de cargue",
-  diligenciable: "Diligenciable",
+  consulta: "Consulta (adjuntar PDF)",
+  formato: "Formato (descargar, diligenciar y adjuntar)",
+  formulario_electronico: "Formulario electrónico",
+};
+
+export const TIPOS_CAMPO = [
+  "texto",
+  "area",
+  "numero",
+  "fecha",
+  "seleccion",
+  "casilla",
+] as const;
+export type TipoCampo = (typeof TIPOS_CAMPO)[number];
+
+export const TIPO_CAMPO_LABELS: Record<TipoCampo, string> = {
+  texto: "Texto corto",
+  area: "Texto largo",
+  numero: "Número",
+  fecha: "Fecha",
+  seleccion: "Selección",
+  casilla: "Casilla (sí/no)",
+};
+
+/** Un campo del formulario electrónico definido por el administrador. */
+export type CampoFormulario = {
+  id: string;
+  etiqueta: string;
+  tipo: TipoCampo;
+  obligatorio: boolean;
+  opciones?: string[];
 };
 
 export const ESTADOS_DOCUMENTO = ["borrador", "activo", "archivado"] as const;
@@ -161,6 +194,10 @@ export type Documento = {
   estado: EstadoDocumento;
   url_plantilla: string | null;
   requiere_descarga: boolean;
+  campos_formulario: CampoFormulario[];
+  drive_carpeta_id: string | null;
+  plantilla_drive_file_id: string | null;
+  plantilla_nombre: string | null;
   creado_por: string | null;
   creado_en: string;
   actualizado_en: string;
@@ -182,6 +219,10 @@ export type Registro = {
   oficina_id: string | null;
   url_archivo: string | null;
   datos_formulario: Record<string, unknown>;
+  drive_file_id: string | null;
+  drive_enlace: string | null;
+  archivo_nombre: string | null;
+  cargado_por_nombre: string | null;
   estado: EstadoRegistro;
   creado_en: string;
   actualizado_en: string;
@@ -289,6 +330,9 @@ export const TIPOS_NOTIFICACION = [
   "documento_archivado",
   "registro_completado",
   "registro_anulado",
+  "aprobacion_pendiente",
+  "aprobacion_aprobada",
+  "aprobacion_rechazada",
 ] as const;
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 
@@ -300,7 +344,23 @@ export const TIPO_NOTIFICACION_LABELS: Record<TipoNotificacion, string> = {
   documento_archivado: "Documento archivado",
   registro_completado: "Registro completado",
   registro_anulado: "Registro anulado",
+  aprobacion_pendiente: "Pendiente de tu firma",
+  aprobacion_aprobada: "Registro aprobado",
+  aprobacion_rechazada: "Registro rechazado",
 };
+
+// -----------------------------------------------------------------------------
+// Flujo de aprobación y firma electrónica simple (spec 009)
+// -----------------------------------------------------------------------------
+export type EstadoSolicitud = "en_curso" | "aprobada" | "rechazada";
+
+export const ESTADO_SOLICITUD_LABELS: Record<EstadoSolicitud, string> = {
+  en_curso: "En aprobación",
+  aprobada: "Aprobado y firmado",
+  rechazada: "Rechazado",
+};
+
+export type EstadoPaso = "pendiente" | "aprobado" | "rechazado";
 
 export type EntidadNotificacion =
   "serie" | "oficina" | "documento" | "registro";

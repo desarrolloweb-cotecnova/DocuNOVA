@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ESTADO_REGISTRO_LABELS, labelDe } from "@/lib/tipos";
+import { fechaCorta } from "@/lib/fechas";
 import type { RegistroListado } from "@/services/registros";
 import { setEstadoRegistro } from "@/app/(app)/registros/actions";
 
@@ -71,9 +72,27 @@ export function TablaRegistros({
                   <tr key={r.id}>
                     <td className="py-2 font-medium">
                       {r.documento_nombre ?? "Documento"}
+                      {(r.drive_enlace || r.cargado_por_nombre) && (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {r.cargado_por_nombre}
+                          {r.drive_enlace && (
+                            <>
+                              {r.cargado_por_nombre && " · "}
+                              <a
+                                href={r.drive_enlace}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-primary hover:underline"
+                              >
+                                Ver en Drive
+                              </a>
+                            </>
+                          )}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2 text-muted-foreground">
-                      {new Date(r.creado_en).toLocaleDateString("es-CO")}
+                      {fechaCorta(r.creado_en)}
                     </td>
                     <td className="py-2">
                       <span

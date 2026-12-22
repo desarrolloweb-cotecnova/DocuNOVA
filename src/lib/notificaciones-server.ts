@@ -1,4 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import type { EntidadNotificacion, TipoNotificacion } from "@/lib/tipos";
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
@@ -32,11 +33,18 @@ export async function emitirNotificaciones(
   await supabase.from("notificaciones").insert(filas);
 }
 
-/** Devuelve los usuarios activos con rol de aprobación (superadmin/rector/administrador). */
+/**
+ * Devuelve los usuarios activos con rol de aprobación (superadmin/rector/administrador).
+ * Usa la clave de servicio porque la RLS de `perfiles` solo deja a un gestor ver
+ * su propia fila: con su sesión la lista saldría vacía y nadie sería avisado.
+ */
 export async function getAprobadoresIds(
   supabase: SupabaseServer,
 ): Promise<string[]> {
-  const { data } = await supabase
+  const cliente = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : supabase;
+  const { data } = await cliente
     .from("perfiles")
     .select("usuario_id")
     .in("rol", ["superadmin", "rector", "administrador"])

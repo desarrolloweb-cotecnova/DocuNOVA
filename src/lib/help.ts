@@ -34,7 +34,7 @@ const AYUDA: { prefijo: string; contenido: AyudaContenido }[] = [
     contenido: {
       titulo: "Documentos",
       texto:
-        "Definición de documentos (rutas de cargue o formatos diligenciables) por dependencia. Créalos, márcalos como públicos y actívalos para que puedan usarse en registros.",
+        "Definición de documentos por dependencia: consulta (adjuntar PDF), formato (descargar, diligenciar y adjuntar) o formulario electrónico (campos personalizados). Créalos, márcalos como públicos y actívalos para que puedan usarse en registros.",
     },
   },
   {

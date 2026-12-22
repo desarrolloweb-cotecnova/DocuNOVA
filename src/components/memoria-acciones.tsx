@@ -7,6 +7,7 @@ import { Modal } from "@/components/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { fechaHora } from "@/lib/fechas";
 import { SELECT_CLASS, formatoTamano } from "@/components/memoria-campos";
 import {
   actualizarDocumento,
@@ -26,7 +27,7 @@ const BOTON =
   "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors hover:bg-accent";
 
 function fechaLarga(iso: string): string {
-  return new Date(iso).toLocaleString("es-CO", {
+  return fechaHora(iso, {
     dateStyle: "long",
     timeStyle: "short",
   });
@@ -249,6 +250,14 @@ export function MemoriaAcciones({
                 <option value="" disabled>
                   Selecciona un componente…
                 </option>
+                {/* Un componente inactivo no viene en la lista: sin esta opción,
+                    guardar lo cambiaría por otro sin avisar. */}
+                {doc.componente_id &&
+                  !componentes.some((c) => c.id === doc.componente_id) && (
+                    <option value={doc.componente_id}>
+                      {doc.componente_nombre ?? "Componente actual"} (inactivo)
+                    </option>
+                  )}
                 {componentes.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.nombre}
