@@ -81,7 +81,7 @@ export function FiltroDependencia({
     <Card>
       <CardContent className="flex flex-col gap-3">
         <p className="text-sm font-medium">Filtrar por</p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex flex-col gap-1">
             <Label>Eje</Label>
             <select

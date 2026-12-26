@@ -122,7 +122,7 @@ export default async function ConfiguracionPage() {
                 </p>
                 <form
                   action={crearPreRegistro}
-                  className="grid gap-3 sm:grid-cols-2"
+                  className="grid grid-cols-1 gap-3 sm:grid-cols-2"
                 >
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="pr-email">Correo institucional</Label>

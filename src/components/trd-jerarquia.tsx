@@ -244,7 +244,7 @@ function FormNodoTRD({
   return (
     <form
       action={serie ? actualizarSerie : crearSerie}
-      className="grid gap-3 rounded-md border border-primary/20 bg-background p-3 sm:grid-cols-2"
+      className="grid grid-cols-1 gap-3 rounded-md border border-primary/20 bg-background p-3 sm:grid-cols-2"
     >
       <input type="hidden" name="oficina_id" value={oficinaId} />
       <input type="hidden" name="nivel" value={nivel} />

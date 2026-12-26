@@ -79,12 +79,12 @@ export function TablaRegistros({
                             <>
                               {r.cargado_por_nombre && " · "}
                               <a
-                                href={r.drive_enlace}
+                                href={`/registros/archivo/${r.id}`}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="text-primary hover:underline"
                               >
-                                Ver en Drive
+                                Ver archivo
                               </a>
                             </>
                           )}
@@ -109,7 +109,12 @@ export function TablaRegistros({
                     </td>
                     {puedeActuar && (
                       <td className="py-2 text-right">
-                        {r.estado === "borrador" && (
+                        {r.en_aprobacion && (
+                          <span className="text-xs text-muted-foreground">
+                            En aprobación
+                          </span>
+                        )}
+                        {r.estado === "borrador" && !r.en_aprobacion && (
                           <span className="flex justify-end gap-2">
                             <form action={setEstadoRegistro}>
                               <input type="hidden" name="id" value={r.id} />

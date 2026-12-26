@@ -109,4 +109,9 @@
     background-color: var(--background);
     color: var(--foreground);
   }
+  /* En móvil, una opción larga no debe ensanchar la página. */
+  select,
+  input[type="file"] {
+    max-width: 100%;
+  }
 }

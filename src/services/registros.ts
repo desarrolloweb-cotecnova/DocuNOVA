@@ -14,27 +14,33 @@ export type RegistroListado = {
   creado_en: string;
   documento_nombre: string | null;
   oficina_nombre: string | null;
+  /** Tiene un flujo de firmas en curso: su estado lo decide ese flujo. */
+  en_aprobacion: boolean;
 };
 
 type RegistroRow = Omit<
   RegistroListado,
-  "documento_nombre" | "oficina_nombre"
+  "documento_nombre" | "oficina_nombre" | "en_aprobacion"
 > & {
+  aprobacion_solicitudes: { estado: string }[] | null;
   documentos: { nombre: string } | null;
   oficinas: { nombre: string } | null;
 };
 
 function mapRegistro(row: RegistroRow): RegistroListado {
-  const { documentos, oficinas, ...rest } = row;
+  const { documentos, oficinas, aprobacion_solicitudes, ...rest } = row;
   return {
     ...rest,
     documento_nombre: documentos?.nombre ?? null,
     oficina_nombre: oficinas?.nombre ?? null,
+    en_aprobacion: (aprobacion_solicitudes ?? []).some(
+      (s) => s.estado === "en_curso",
+    ),
   };
 }
 
 const SELECT =
-  "id, documento_id, usuario_id, oficina_id, url_archivo, drive_enlace, cargado_por_nombre, estado, creado_en, documentos(nombre), oficinas(nombre)";
+  "id, documento_id, usuario_id, oficina_id, url_archivo, drive_enlace, cargado_por_nombre, estado, creado_en, documentos(nombre), oficinas(nombre), aprobacion_solicitudes(estado)";
 
 /** Registros creados por el usuario autenticado. */
 export async function listRegistrosDelUsuario(): Promise<RegistroListado[]> {

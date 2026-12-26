@@ -146,7 +146,7 @@ export function MemoriaLista({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex max-w-full flex-col gap-1 text-xs text-muted-foreground">
           Componente
           <select
             value={componenteId}
@@ -162,7 +162,7 @@ export function MemoriaLista({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex max-w-full flex-col gap-1 text-xs text-muted-foreground">
           Visibilidad
           <select
             value={visibilidad}
@@ -178,7 +178,7 @@ export function MemoriaLista({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex max-w-full flex-col gap-1 text-xs text-muted-foreground">
           Eje
           <select
             value={ejeId}
@@ -198,7 +198,7 @@ export function MemoriaLista({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex max-w-full flex-col gap-1 text-xs text-muted-foreground">
           Macroproceso
           <select
             value={macroId}
@@ -218,7 +218,7 @@ export function MemoriaLista({
           </select>
         </label>
 
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <label className="flex max-w-full flex-col gap-1 text-xs text-muted-foreground">
           Proceso
           <select
             value={procId}

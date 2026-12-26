@@ -5,6 +5,7 @@ import {
   labelDe,
   type CampoFormulario,
 } from "@/lib/tipos";
+import { fechaHora } from "@/lib/fechas";
 import type { RegistroDeDocumento } from "@/services/registros";
 import type { FlujoRegistro } from "@/services/aprobaciones-registros";
 import {
@@ -13,10 +14,7 @@ import {
 } from "@/components/aprobacion-controles";
 
 const fecha = (iso: string) =>
-  new Date(iso).toLocaleString("es-CO", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  fechaHora(iso, { dateStyle: "medium", timeStyle: "short" });
 
 /** Estado del flujo, pasos y firmas de un registro (spec 009). */
 function Flujo({ flujo, miId }: { flujo: FlujoRegistro; miId: string | null }) {
@@ -112,10 +110,7 @@ export function Diligenciados({
               </span>
               <span className="text-muted-foreground">
                 {" · "}
-                {new Date(r.creado_en).toLocaleString("es-CO", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
+                {fecha(r.creado_en)}
               </span>
             </span>
             <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">

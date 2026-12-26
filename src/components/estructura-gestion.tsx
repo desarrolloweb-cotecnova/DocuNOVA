@@ -186,7 +186,7 @@ function Nodo({
         </summary>
         <form
           action={actualizarUnidad}
-          className="mt-2 grid gap-3 rounded-md border bg-background p-3 sm:grid-cols-2"
+          className="mt-2 grid grid-cols-1 gap-3 rounded-md border bg-background p-3 sm:grid-cols-2"
         >
           <input type="hidden" name="id" value={unidad.id} />
           <div className="flex flex-col gap-1">
@@ -222,7 +222,7 @@ function FormUnidad({
   return (
     <form
       action={crearUnidad}
-      className="grid gap-3 rounded-md border bg-background p-3 sm:grid-cols-2"
+      className="grid grid-cols-1 gap-3 rounded-md border bg-background p-3 sm:grid-cols-2"
     >
       <input type="hidden" name="tipo" value={tipo} />
       {padreId && <input type="hidden" name="padre_id" value={padreId} />}

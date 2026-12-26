@@ -55,7 +55,7 @@ export function FormNuevoDocumento({
           }
         });
       }}
-      className="mt-2 grid gap-3 sm:grid-cols-2"
+      className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2"
     >
       <input type="hidden" name="oficina_id" value={oficinaId} />
       <input type="hidden" name="serie_id" value={serieId} />

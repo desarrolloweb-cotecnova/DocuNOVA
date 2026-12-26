@@ -51,7 +51,10 @@ export default async function PerfilPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form action={actualizarPerfil} className="grid gap-4 sm:grid-cols-2">
+          <form
+            action={actualizarPerfil}
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+          >
             <div className="flex flex-col gap-1 sm:col-span-2">
               <Label htmlFor="nombre_completo">Nombre completo</Label>
               <Input

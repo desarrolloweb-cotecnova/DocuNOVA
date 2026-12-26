@@ -236,11 +236,26 @@ export async function setEstadoRegistro(formData: FormData) {
   const estado = str(formData.get("estado")) as EstadoRegistro;
   const id = str(formData.get("id"));
 
-  const { error } = await supabase
+  // Con firmas en curso el estado lo decide el flujo: completarlo o anularlo
+  // aquí se saltaría la aprobación.
+  const { data: enCurso, error: e1 } = await supabase
+    .from("aprobacion_solicitudes")
+    .select("id")
+    .eq("registro_id", id)
+    .eq("estado", "en_curso")
+    .limit(1);
+  if (e1) throw new Error(e1.message);
+  if (enCurso.length > 0) throw new Error("El registro está en aprobación.");
+
+  const { data: cambiado, error } = await supabase
     .from("registros")
     .update({ estado })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw new Error(error.message);
+  if (cambiado.length === 0) {
+    throw new Error("No puedes cambiar el estado de este registro.");
+  }
 
   // Notificar a los responsables de la oficina cuando el registro se
   // completa o se anula (los estados con impacto operativo).

@@ -196,7 +196,7 @@ function ModalEditar({
 
         <form
           action={(fd) => actualizarPerfilUsuario(fd).then(onCerrar)}
-          className="grid gap-4 sm:grid-cols-2"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
         >
           <input type="hidden" name="id" value={perfil.usuario_id} />
 
