@@ -1,0 +1,435 @@
+"use server";
+
+import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { requireAuth } from "@/lib/auth/guard";
+import { esSesionImpersonada } from "@/lib/auth/impersonacion";
+import {
+  emitirNotificaciones,
+  getAprobadoresIds,
+} from "@/lib/notificaciones-server";
+import {
+  asegurarRutaCarpetas,
+  driveConfigurado,
+  iniciarCargaReanudable,
+  moverArchivo,
+  obtenerArchivo,
+} from "@/lib/drive";
+import { MAX_BYTES_REGISTRO, archivoPermitido } from "@/lib/formularios";
+import {
+  nombreSoporte,
+  rutaSoporte,
+  type Correspondencia,
+} from "@/lib/correspondencia";
+import { listVentanillaIds } from "@/services/correspondencia";
+
+export type ResultadoCorrespondencia = {
+  ok: boolean;
+  mensaje: string;
+  /** Comunicación creada, para abrir su detalle. */
+  id?: string;
+};
+
+type Supabase = Awaited<ReturnType<typeof requireAuth>>["supabase"];
+
+function str(v: FormDataEntryValue | null): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+function campos(formData: FormData, nombres: string[]) {
+  return Object.fromEntries(nombres.map((n) => [n, str(formData.get(n))]));
+}
+
+/** Las validaciones de la BD ya vienen en español; el resto se resume. */
+function fallo(error: {
+  code?: string;
+  message: string;
+}): ResultadoCorrespondencia {
+  if (error.code === "P0001") return { ok: false, mensaje: error.message };
+  if (error.code === "23505") {
+    return { ok: false, mensaje: "Ya existe un dato igual registrado." };
+  }
+  if (["23514", "23502", "22P02"].includes(error.code ?? "")) {
+    return {
+      ok: false,
+      mensaje: "Revisa los campos: falta un dato obligatorio o no es válido.",
+    };
+  }
+  return { ok: false, mensaje: `No se pudo completar: ${error.message}` };
+}
+
+function refrescar() {
+  revalidatePath("/correspondencia", "layout");
+  revalidatePath("/dashboard");
+}
+
+async function leer(supabase: Supabase, id: string) {
+  const { data } = await supabase
+    .from("correspondencia")
+    .select(
+      "id, radicado, radicado_en, creado_en, sentido, es_proyecto, asunto, creado_por, drive_file_id",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  return data as Pick<
+    Correspondencia,
+    | "id"
+    | "radicado"
+    | "radicado_en"
+    | "creado_en"
+    | "sentido"
+    | "es_proyecto"
+    | "asunto"
+    | "creado_por"
+    | "drive_file_id"
+  > | null;
+}
+
+/** CA-1 / CA-2: radica una entrada o una interna. */
+export async function radicar(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { data, error } = await supabase.rpc("radicar_correspondencia", {
+    p: campos(formData, [
+      "sentido",
+      "tipo",
+      "plazo_id",
+      "remitente",
+      "destinatario",
+      "contacto",
+      "asunto",
+      "descripcion",
+      "medio",
+      "folios",
+      "anexos",
+    ]),
+  });
+  if (error) return fallo(error);
+  const { id, radicado } = data as { id: string; radicado: string };
+  refrescar();
+  return { ok: true, mensaje: `Radicada con el número ${radicado}.`, id };
+}
+
+export async function clasificar(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { error } = await supabase.rpc("clasificar_correspondencia", {
+    p_id: str(formData.get("id")),
+    p_tipo: str(formData.get("tipo")),
+    p_plazo: str(formData.get("plazo_id")) || null,
+    p_serie: str(formData.get("serie_id")) || null,
+  });
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Clasificación guardada." };
+}
+
+/** CA-4: reparte o reasigna y avisa al responsable. */
+export async function repartir(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase, user } = await requireAuth();
+  const id = str(formData.get("id"));
+  const responsable = str(formData.get("responsable_id"));
+  // Se lee antes: quien reasigna puede dejar de ver la comunicación.
+  const c = await leer(supabase, id);
+  const { data: reasignada, error } = await supabase.rpc(
+    "repartir_correspondencia",
+    {
+      p_id: id,
+      p_oficina: str(formData.get("oficina_id")) || null,
+      p_responsable: responsable || null,
+      p_motivo: str(formData.get("motivo")),
+    },
+  );
+  if (error) return fallo(error);
+  if (responsable !== user.id) {
+    await emitirNotificaciones(supabase, {
+      destinatarios: [responsable],
+      tipo: "correspondencia_asignada",
+      asunto: `Te asignaron ${c?.radicado ?? "una comunicación"}`,
+      mensaje: c?.asunto,
+      entidadTipo: "correspondencia",
+      entidadId: id,
+    });
+  }
+  refrescar();
+  return { ok: true, mensaje: reasignada ? "Reasignada." : "Repartida." };
+}
+
+/** CA-7: cierra sin respuesta, con justificación. */
+export async function cerrar(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { error } = await supabase.rpc("cerrar_correspondencia", {
+    p_id: str(formData.get("id")),
+    p_motivo: str(formData.get("motivo")),
+  });
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Comunicación cerrada." };
+}
+
+export async function anular(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { error } = await supabase.rpc("anular_correspondencia", {
+    p_id: str(formData.get("id")),
+    p_motivo: str(formData.get("motivo")),
+  });
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Comunicación anulada." };
+}
+
+/** Crea (sin `id`) o corrige un proyecto de salida o de respuesta. */
+export async function guardarProyecto(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { data, error } = await supabase.rpc(
+    "guardar_proyecto_correspondencia",
+    {
+      p_id: str(formData.get("id")) || null,
+      p: campos(formData, [
+        "respuesta_a",
+        "oficina_id",
+        "tipo",
+        "destinatario",
+        "contacto",
+        "asunto",
+        "descripcion",
+        "folios",
+        "anexos",
+        "serie_id",
+      ]),
+    },
+  );
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Proyecto guardado.", id: data as string };
+}
+
+/** Autoriza la carga del PDF y abre la sesión de subida en Drive (CA-3). */
+export async function prepararSoporte(
+  id: string,
+  archivo: { nombre: string; tipo: string; tamano: number },
+): Promise<{ ok: true; uploadUrl: string } | { ok: false; mensaje: string }> {
+  const { supabase } = await requireAuth();
+  if (!driveConfigurado()) {
+    return {
+      ok: false,
+      mensaje:
+        "El Drive institucional no está configurado. Avisa al administrador.",
+    };
+  }
+  if (!archivoPermitido("consulta", archivo.nombre, archivo.tipo)) {
+    return { ok: false, mensaje: "El soporte debe ser un archivo PDF." };
+  }
+  if (!archivo.tamano || archivo.tamano > MAX_BYTES_REGISTRO) {
+    return { ok: false, mensaje: "El archivo está vacío o supera 25 MB." };
+  }
+  const c = await leer(supabase, id);
+  const { data: puede } = c?.es_proyecto
+    ? await supabase.rpc("puede_gestionar_correspondencia", { p_id: id })
+    : await supabase.rpc("es_ventanilla");
+  if (!c || puede !== true) {
+    return { ok: false, mensaje: "No tienes permiso para adjuntar." };
+  }
+  try {
+    const cabeceras = await headers();
+    const uploadUrl = await iniciarCargaReanudable({
+      nombre: nombreSoporte(c),
+      mimeType: "application/pdf",
+      descripcion: c.asunto,
+      origen:
+        cabeceras.get("origin") ??
+        `https://${cabeceras.get("host") ?? "localhost"}`,
+      carpetaId: await asegurarRutaCarpetas(rutaSoporte(c)),
+    });
+    return { ok: true, uploadUrl };
+  } catch (e) {
+    return {
+      ok: false,
+      mensaje: e instanceof Error ? e.message : "Error al conectar con Drive.",
+    };
+  }
+}
+
+/** Vincula el PDF ya subido, tras comprobar que es el que se autorizó. */
+export async function registrarSoporte(
+  id: string,
+  driveFileId: string,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const c = await leer(supabase, id);
+  if (!c) return { ok: false, mensaje: "La comunicación no existe." };
+  try {
+    const [archivo, carpeta] = await Promise.all([
+      obtenerArchivo(driveFileId),
+      asegurarRutaCarpetas(rutaSoporte(c)),
+    ]);
+    if (
+      !archivo?.parents.includes(carpeta) ||
+      archivo.name !== nombreSoporte(c)
+    ) {
+      return {
+        ok: false,
+        mensaje: "El archivo no llegó a la carpeta de Drive.",
+      };
+    }
+    if (
+      archivo.mimeType !== "application/pdf" ||
+      (archivo.size ?? 0) > MAX_BYTES_REGISTRO
+    ) {
+      return { ok: false, mensaje: "El archivo no cumple las condiciones." };
+    }
+    const { error } = await supabase.rpc("adjuntar_soporte_correspondencia", {
+      p_id: id,
+      p_file_id: archivo.id,
+      p_enlace: archivo.webViewLink,
+      p_nombre: archivo.name,
+      p_sha256: archivo.sha256,
+    });
+    if (error) return fallo(error);
+  } catch (e) {
+    return {
+      ok: false,
+      mensaje: e instanceof Error ? e.message : "Error al conectar con Drive.",
+    };
+  }
+  refrescar();
+  return { ok: true, mensaje: "Soporte adjuntado." };
+}
+
+/** CA-6: envía el proyecto a los aprobadores, en orden. */
+export async function enviarCorrespondencia(
+  id: string,
+  aprobadores: string[],
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { error } = await supabase.rpc("enviar_correspondencia_aprobacion", {
+    p_id: id,
+    p_aprobadores: aprobadores,
+  });
+  if (error) return fallo(error);
+  const c = await leer(supabase, id);
+  await emitirNotificaciones(supabase, {
+    destinatarios: [aprobadores[0]],
+    tipo: "correspondencia_por_firmar",
+    asunto: `Pendiente de tu firma — ${c?.asunto ?? "Comunicación"}`,
+    entidadTipo: "correspondencia",
+    entidadId: id,
+  });
+  refrescar();
+  return { ok: true, mensaje: "Enviada a aprobación." };
+}
+
+/** CA-6: el aprobador en turno aprueba (firma) o devuelve. */
+export async function decidirCorrespondencia(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase, user } = await requireAuth();
+  // Una firma debe ser de su titular, no de un administrador en "Ver como".
+  if (await esSesionImpersonada(user.id)) {
+    return { ok: false, mensaje: 'No se puede firmar en modo "Ver como".' };
+  }
+  const id = str(formData.get("solicitud_id"));
+  const cabeceras = await headers();
+  const { data, error } = await supabase.rpc("decidir_correspondencia", {
+    p_id: id,
+    p_aprobar: str(formData.get("decision")) === "aprobar",
+    p_comentario: str(formData.get("comentario")),
+    p_ip:
+      cabeceras.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      cabeceras.get("x-real-ip") ||
+      null,
+  });
+  if (error) return fallo(error);
+
+  const { estado, siguiente } = data as { estado: string; siguiente?: string };
+  const c = await leer(supabase, id);
+  const asunto = c?.asunto ?? "Comunicación";
+  const comun = { entidadTipo: "correspondencia" as const, entidadId: id };
+  if (siguiente) {
+    await emitirNotificaciones(supabase, {
+      destinatarios: [siguiente],
+      tipo: "correspondencia_por_firmar",
+      asunto: `Pendiente de tu firma — ${asunto}`,
+      ...comun,
+    });
+  } else {
+    const destinatarios = c ? [c.creado_por] : [];
+    if (estado === "aprobada") {
+      const ventanilla = await listVentanillaIds();
+      destinatarios.push(
+        ...(ventanilla.length > 0
+          ? ventanilla
+          : await getAprobadoresIds(supabase)),
+      );
+    }
+    await emitirNotificaciones(supabase, {
+      destinatarios,
+      tipo: "correspondencia_decidida",
+      asunto: `${estado === "aprobada" ? "Aprobada, por radicar" : "Devuelta para corregir"} — ${asunto}`,
+      ...comun,
+    });
+  }
+  refrescar();
+  return {
+    ok: true,
+    mensaje: estado === "devuelta" ? "Devuelta." : "Aprobada y firmada.",
+  };
+}
+
+/** CA-7: radica la salida aprobada; cierra la entrada que responde. */
+export async function radicarSalida(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase, user } = await requireAuth();
+  const id = str(formData.get("id"));
+  const { data: radicado, error } = await supabase.rpc(
+    "radicar_salida_correspondencia",
+    { p_id: id, p_medio: str(formData.get("medio")) || null },
+  );
+  if (error) return fallo(error);
+
+  const c = await leer(supabase, id);
+  let aviso = "";
+  if (c?.drive_file_id) {
+    try {
+      await moverArchivo(
+        c.drive_file_id,
+        nombreSoporte(c),
+        await asegurarRutaCarpetas(rutaSoporte(c)),
+      );
+    } catch {
+      // El radicado ya es definitivo: no se deshace por un fallo de Drive.
+      aviso =
+        " El PDF no se pudo mover a su carpeta de Drive; sigue en Proyectos.";
+    }
+  }
+  if (c && c.creado_por !== user.id) {
+    await emitirNotificaciones(supabase, {
+      destinatarios: [c.creado_por],
+      tipo: "correspondencia_decidida",
+      asunto: `Radicada con ${radicado} — ${c.asunto}`,
+      entidadTipo: "correspondencia",
+      entidadId: id,
+    });
+  }
+  refrescar();
+  return { ok: true, mensaje: `Radicada con el número ${radicado}.${aviso}` };
+}

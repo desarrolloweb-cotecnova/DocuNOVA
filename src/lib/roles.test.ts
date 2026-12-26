@@ -76,7 +76,7 @@ describe("helpers de roles", () => {
     expect(puedeVerModulo(null, "/consulta")).toBe(false);
   });
 
-  it("Memoria Corporativa es visible para todo rol activo, no para pendiente", () => {
+  it("Memoria y Correspondencia son visibles para todo rol activo, no para pendiente", () => {
     for (const rol of [
       "superadmin",
       "rector",
@@ -86,8 +86,10 @@ describe("helpers de roles", () => {
       "consulta",
     ]) {
       expect(puedeVerModulo(rol, "/memoria")).toBe(true);
+      expect(puedeVerModulo(rol, "/correspondencia")).toBe(true);
     }
     expect(puedeVerModulo("pendiente", "/memoria")).toBe(false);
+    expect(puedeVerModulo("pendiente", "/correspondencia")).toBe(false);
     expect(puedeVerModulo(null, "/memoria")).toBe(false);
   });
 });

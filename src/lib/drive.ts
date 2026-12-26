@@ -326,6 +326,37 @@ export async function descargarArchivo(fileId: string): Promise<Response> {
   );
 }
 
+/** Renombra un archivo y lo deja únicamente en la carpeta indicada. */
+export async function moverArchivo(
+  fileId: string,
+  nombre: string,
+  carpetaId: string,
+): Promise<void> {
+  const actual = await obtenerArchivo(fileId);
+  if (!actual) throw new Error("El archivo no existe en Drive.");
+  const params = new URLSearchParams({
+    supportsAllDrives: "true",
+    fields: "id",
+  });
+  const quitar = actual.parents.filter((p) => p !== carpetaId);
+  if (!actual.parents.includes(carpetaId)) params.set("addParents", carpetaId);
+  if (quitar.length > 0) params.set("removeParents", quitar.join(","));
+  const res = await fetch(
+    `${API}/files/${encodeURIComponent(fileId)}?${params}`,
+    {
+      method: "PATCH",
+      headers: {
+        authorization: `Bearer ${await accessToken()}`,
+        "content-type": "application/json; charset=UTF-8",
+      },
+      body: JSON.stringify({ name: nombre }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`No se pudo mover el archivo en Drive (${res.status}).`);
+  }
+}
+
 /** Envía el archivo a la papelera de Drive (recuperable durante 30 días). */
 export async function eliminarArchivo(fileId: string): Promise<void> {
   await fetch(

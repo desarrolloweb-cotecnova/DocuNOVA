@@ -38,13 +38,26 @@ function Mensaje({ estado }: { estado: ResultadoFlujo }) {
   );
 }
 
-/** Elige aprobadores en orden y envía el registro a aprobación. */
+/** Envío por defecto: un registro del módulo Documentos. */
+function enviarRegistro(registroId: string, aprobadores: string[]) {
+  const datos = new FormData();
+  datos.set("registro_id", registroId);
+  datos.set("aprobadores", JSON.stringify(aprobadores));
+  return enviarAAprobacion(INICIAL, datos);
+}
+
+/**
+ * Elige aprobadores en orden y envía a aprobación. `id` es un registro, salvo
+ * que se indique otra acción en `enviar` (p. ej. correspondencia).
+ */
 export function EnviarAprobacion({
-  registroId,
+  registroId: id,
   usuarios,
+  enviar = enviarRegistro,
 }: {
   registroId: string;
   usuarios: { id: string; nombre: string }[];
+  enviar?: (id: string, aprobadores: string[]) => Promise<ResultadoFlujo>;
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
@@ -145,10 +158,7 @@ export function EnviarAprobacion({
           disabled={pending || elegidos.length === 0}
           onClick={() =>
             iniciar(async () => {
-              const datos = new FormData();
-              datos.set("registro_id", registroId);
-              datos.set("aprobadores", JSON.stringify(elegidos));
-              const r = await enviarAAprobacion(INICIAL, datos);
+              const r = await enviar(id, elegidos);
               setEstado(r);
               if (r.ok) router.refresh();
             })
@@ -171,7 +181,13 @@ export function EnviarAprobacion({
 }
 
 /** Aprobar (firma electrónica simple) o rechazar con motivo. */
-export function DecidirAprobacion({ solicitudId }: { solicitudId: string }) {
+export function DecidirAprobacion({
+  solicitudId,
+  accion = decidirAprobacion,
+}: {
+  solicitudId: string;
+  accion?: typeof decidirAprobacion;
+}) {
   const router = useRouter();
   const [comentario, setComentario] = useState("");
   const [estado, setEstado] = useState(INICIAL);
@@ -183,7 +199,7 @@ export function DecidirAprobacion({ solicitudId }: { solicitudId: string }) {
       datos.set("solicitud_id", solicitudId);
       datos.set("decision", decision);
       datos.set("comentario", comentario);
-      const r = await decidirAprobacion(INICIAL, datos);
+      const r = await accion(INICIAL, datos);
       setEstado(r);
       if (r.ok) router.refresh();
     });

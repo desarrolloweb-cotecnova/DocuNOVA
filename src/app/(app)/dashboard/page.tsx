@@ -16,6 +16,11 @@ import { fechaCorta } from "@/lib/fechas";
 import { roleLabel, apruebaTRD, gestionaUsuarios } from "@/lib/roles";
 import { getPerfilActual } from "@/services/perfiles";
 import { listRegistrosRecientes } from "@/services/registros";
+import {
+  getLimitesPlazo,
+  getResumenCorrespondencia,
+  listCorrespondenciaPorFirmar,
+} from "@/services/correspondencia";
 import { ESTADO_REGISTRO_LABELS, labelDe } from "@/lib/tipos";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -29,9 +34,11 @@ export default async function PanelPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [perfil, recientes] = await Promise.all([
+  const [perfil, recientes, correspondencia, porFirmar] = await Promise.all([
     getPerfilActual(),
     listRegistrosRecientes(5),
+    getLimitesPlazo().then(getResumenCorrespondencia),
+    listCorrespondenciaPorFirmar(),
   ]);
 
   const [{ count: docsCount }, { count: misRegistros }] = await Promise.all([
@@ -106,8 +113,37 @@ export default async function PanelPage() {
         </Link>
       )}
 
+      {correspondencia.vencidas + correspondencia.porVencer > 0 && (
+        <Link
+          href={`/correspondencia?vista=${correspondencia.vencidas > 0 ? "vencidas" : "por_vencer"}`}
+          className="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm transition-colors hover:bg-destructive/15"
+        >
+          <AlertTriangle className="size-5 text-destructive" />
+          <span>
+            Correspondencia: <strong>{correspondencia.vencidas}</strong>{" "}
+            vencida(s) y <strong>{correspondencia.porVencer}</strong> por
+            vencer.
+          </span>
+          <ArrowRight className="ml-auto size-4 text-destructive" />
+        </Link>
+      )}
+
+      {porFirmar.length > 0 && (
+        <Link
+          href="/correspondencia"
+          className="flex items-center gap-3 rounded-lg border bg-card p-4 text-sm transition-colors hover:bg-accent"
+        >
+          <Mail className="size-5 text-primary" />
+          <span>
+            Tienes <strong>{porFirmar.length}</strong> comunicación(es)
+            pendiente(s) de tu firma.
+          </span>
+          <ArrowRight className="ml-auto size-4 text-primary" />
+        </Link>
+      )}
+
       {/* Estadísticas */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           icon={<ClipboardCheck className="size-5" />}
           label="Mis registros"
@@ -162,7 +198,7 @@ export default async function PanelPage() {
       </Card>
 
       {/* Accesos rápidos */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <QuickLink
           href="/consulta"
           icon={<Search className="size-5" />}

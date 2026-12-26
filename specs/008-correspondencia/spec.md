@@ -1,6 +1,7 @@
 # Spec 008 — Módulo de Correspondencia (ventanilla única)
 
-- **Estado:** Borrador (rama `pruebas/tipos-documento-correspondencia`)
+- **Estado:** Implementada, pendiente de aplicar la migración 0020 y probar con
+  Drive reales (rama `pruebas/tipos-documento-correspondencia`)
 - **Fecha:** 2026-12
 - **Depende de:** 001-fundacion, 007-tipos-documento-drive (Drive)
 - **Reemplaza:** el flujo de aprobación y firma de la spec 004 (eliminado en el
@@ -19,7 +20,7 @@ respuesta (Ley 1755 de 2015).
 
 | Etapa | Qué pasa |
 |---|---|
-| **Recepción** | Llega por ventanilla (física), correo o formulario web. |
+| **Recepción** | Llega por ventanilla (física), mensajería, correo o formulario web; siempre la registra la ventanilla. |
 | **Radicación** | Se le asigna un **número de radicado** único, consecutivo y con fecha/hora; se digitaliza o adjunta el soporte. |
 | **Clasificación** | Tipo (carta, memorando, PQRSF, correo oficial) y, si aplica, serie/subserie de la TRD. |
 | **Reparto** | Se asigna a una oficina y a un responsable. Puede reasignarse con traza. |
@@ -37,7 +38,7 @@ respuesta (Ley 1755 de 2015).
 - **CA-4.** Al repartir se elige oficina y responsable; toda reasignación queda
   en la bitácora con quién, cuándo y por qué.
 - **CA-5.** La fecha de vencimiento se calcula en **días hábiles** según el tipo
-  (ver §5); el tablero muestra lo por vencer y lo vencido.
+  (ver §4); el tablero muestra lo por vencer y lo vencido.
 - **CA-6.** La respuesta de salida pasa por uno o varios aprobadores en orden;
   solo el aprobador en turno decide. Al aprobar se registra la **firma
   electrónica simple** (usuario, rol, fecha/hora, IP, hash SHA-256 del PDF).
@@ -59,19 +60,56 @@ respuesta (Ley 1755 de 2015).
 
 Los plazos se guardan en una tabla configurable, no en el código.
 
-## 5. Preguntas abiertas
+## 5. Decisiones
 
-1. **Quién radica:** ¿un rol nuevo `ventanilla`, o lo hacen los roles
-   existentes (administrador / gestor)?
-2. **Formato del radicado:** propuesta `E-2026-000001` (entrada),
-   `S-2026-000001` (salida), `I-2026-000001` (interna). ¿Sirve?
-3. **Días hábiles:** ¿se descuentan también los festivos de Colombia (tabla de
-   festivos que se carga cada año), o solo fines de semana?
-4. **PQRSF externa:** ¿los ciudadanos radican por un formulario web público sin
-   iniciar sesión, o todo entra por la ventanilla interna?
+1. **Quién radica:** no se crea un rol nuevo. La **ventanilla** es una lista de
+   usuarios que designa el administrador (tabla `correspondencia_ventanilla`);
+   superadmin, rector y administrador siempre pueden actuar como ventanilla.
+2. **Formato del radicado:** `E-2026-000001` (entrada), `S-2026-000001`
+   (salida), `I-2026-000001` (interna). El año es el de Colombia y el número
+   nunca se reutiliza, ni siquiera si la comunicación se anula.
+3. **Días hábiles:** se descuentan fines de semana y **festivos de Colombia**
+   (tabla `festivos`, precargada 2026–2040 y editable). El conteo empieza el día
+   hábil siguiente a la radicación.
+4. **PQRSF externa:** todo entra por la ventanilla interna. El formulario web
+   público sin sesión queda fuera de alcance: exige decisiones propias de
+   seguridad (abuso, tratamiento de datos personales).
+5. **"Cada oficina":** son los responsables asignados a la oficina
+   (`responsables_oficina`), además del responsable de la comunicación. Quien
+   aprueba una respuesta ve también la entrada que se responde. El rol
+   `consulta` ve lo de sus oficinas, sin poder actuar.
 
-## 6. Fuera de alcance
+## 6. Estados
 
+- **Entrada / interna radicada por ventanilla:** `radicada` → `en_tramite` (al
+  repartir) → `cerrada` (respuesta radicada o "no requiere respuesta").
+- **Salida, y respuesta a una interna (proyecto):** `proyectada` →
+  `en_aprobacion` → `aprobada` → `enviada` (al radicarla la ventanilla). Un
+  rechazo la deja `devuelta`: se corrige y se envía de nuevo.
+- `anulada` (con motivo): cualquier comunicación que no esté cerrada ni enviada
+  y no tenga una respuesta en curso.
+
+## 7. Diseño
+
+- **Base de datos:** `0020_correspondencia.sql`. No hay políticas de escritura
+  sobre las comunicaciones: todo cambio pasa por funciones `SECURITY DEFINER`
+  que validan al actor y escriben la bitácora en la misma transacción.
+- **Soporte:** se radica primero y se adjunta después, porque el archivo lleva el
+  radicado en el nombre. El soporte de una entrada no se reemplaza. Los
+  proyectos viven en `Correspondencia / Año / Proyectos` y pasan a la carpeta
+  del sentido, ya con radicado, al enviarse. Las versiones anteriores se
+  conservan en Drive.
+- **Integridad:** al abrir un soporte se compara su SHA-256 con el registrado; si
+  no coincide, no se muestra.
+- **Alertas:** aviso 3 días hábiles antes y otro al vencer, una vez cada uno
+  (`pg_cron` diario y, de respaldo, al abrir el módulo).
+- **Interfaz:** `/correspondencia` (bandeja, filtros, pendientes de firma),
+  `/correspondencia/nueva`, `/correspondencia/[id]` (detalle y acciones) y
+  `/correspondencia/parametros` (ventanilla, plazos y festivos).
+
+## 8. Fuera de alcance
+
+- Formulario web público para PQRSF.
 - Firma digital certificada (proveedor externo).
 - Lectura automática de un buzón de correo (los correos se radican a mano
   adjuntando el PDF).

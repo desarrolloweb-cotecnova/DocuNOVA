@@ -1,0 +1,150 @@
+-- =============================================================================
+-- DocuNOVA — Prueba del flujo de correspondencia (spec 008, migración 0020)
+-- Recorre radicación → reparto → respuesta → firma → salida y los permisos.
+-- Usa usuarios ficticios y termina en ROLLBACK: no deja datos. Ejecutar en una
+-- base de PRUEBAS con todas las migraciones aplicadas:
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/correspondencia.sql
+-- =============================================================================
+begin;
+
+create function pg_temp.soy(p uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true),
+         set_config('request.jwt.claim.sub', p::text, true)
+$$;
+-- Exige que p_sql falle con un mensaje que contenga p_msg.
+create function pg_temp.falla(p_sql text, p_msg text) returns void language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    if sqlerrm not ilike '%' || p_msg || '%' then
+      raise exception 'Falló con otro error: "%" (se esperaba "%")', sqlerrm, p_msg;
+    end if;
+    return;
+  end;
+  raise exception 'Debió fallar (%): %', p_msg, p_sql;
+end $$;
+create function pg_temp.afirma(p boolean, p_que text) returns void language plpgsql as $$
+begin
+  if p is not true then raise exception 'NO SE CUMPLE: %', p_que; end if;
+end $$;
+
+-- 1: administrador · 2: ventanilla · 3: responsable · 4 y 5: aprobadores
+-- 6: ajeno · 7: consulta de la oficina
+insert into auth.users (id, email)
+select ('00000000-0000-4000-8000-00000000000' || n)::uuid, 'prueba' || n || '@cotecnova.edu.co'
+from generate_series(1, 7) n;
+alter table public.perfiles disable trigger perfiles_proteger_before_update;
+update public.perfiles set activo = true, rol = case right(usuario_id::text, 1)
+    when '1' then 'administrador' when '7' then 'consulta' when '4' then 'gestor'
+    else 'colaborador' end::public.rol_usuario
+  where usuario_id::text like '00000000-0000-4000-8000-%';
+alter table public.perfiles enable trigger perfiles_proteger_before_update;
+insert into public.unidades (id, tipo, codigo, nombre)
+  values ('00000000-0000-4000-9000-000000000001', 'eje', 'PRUEBA-E', 'Eje prueba');
+insert into public.oficinas (id, unidad_id, codigo, nombre)
+  values ('00000000-0000-4000-9000-000000000002', '00000000-0000-4000-9000-000000000001', 'PRUEBA-O', 'Oficina prueba');
+insert into public.responsables_oficina (oficina_id, usuario_id)
+  values ('00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000007');
+insert into public.correspondencia_ventanilla values ('00000000-0000-4000-8000-000000000002');
+
+-- Festivos y días hábiles
+select pg_temp.afirma((select array_agg(fecha order by fecha) from public.festivos_colombia(2026)) =
+  array['2026-01-01','2026-01-12','2026-03-23','2026-04-02','2026-04-03','2026-05-01','2026-05-18',
+        '2026-06-08','2026-06-15','2026-06-29','2026-07-20','2026-08-07','2026-08-17','2026-10-12',
+        '2026-11-02','2026-11-16','2026-12-08','2026-12-25']::date[], 'festivos 2026');
+select pg_temp.afirma(public.sumar_dias_habiles('2026-04-01', 1) = '2026-04-06', 'salta Semana Santa');
+select pg_temp.afirma(public.sumar_dias_habiles('2026-12-24', 15) = '2027-01-19', '15 hábiles desde el 24-dic');
+
+set local role authenticated;
+
+-- Radicación (CA-1, CA-2)
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.falla($$select public.radicar_correspondencia('{"sentido":"entrada"}')$$, 'Solo la ventanilla');
+select pg_temp.falla($$insert into public.correspondencia (sentido) values ('entrada')$$, 'permission denied');
+select pg_temp.falla($$select public.correspondencia_siguiente_radicado('entrada')$$, 'permission denied');
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select pg_temp.falla($$select public.radicar_correspondencia('{"sentido":"entrada","tipo":"pqrsf","medio":"ventanilla","remitente":"A","destinatario":"B","asunto":"C"}')$$, 'plazo');
+create temp table t as
+select (public.radicar_correspondencia(jsonb_build_object('sentido', 'entrada', 'tipo', 'pqrsf',
+  'medio', 'ventanilla', 'remitente', 'Ana', 'destinatario', 'Rectoría', 'asunto', 'Petición', 'folios', '2',
+  'plazo_id', (select id from public.correspondencia_plazos where dias_habiles = 15)))) as e,
+  null::uuid as s;
+select pg_temp.afirma((select e ->> 'radicado' from t) ~ '^E-\d{4}-\d{6}$', 'formato del radicado');
+select pg_temp.afirma(
+  (select substr(public.radicar_correspondencia('{"sentido":"entrada","tipo":"carta","medio":"mensajeria","remitente":"A","destinatario":"B","asunto":"C"}') ->> 'radicado', 8)::int)
+  = (select substr(e ->> 'radicado', 8)::int + 1 from t), 'consecutivo');
+select pg_temp.afirma((select vence_en from public.correspondencia, t where id = (e ->> 'id')::uuid)
+  = public.sumar_dias_habiles(public.hoy_colombia(), 15), 'vencimiento');
+
+-- Soporte: una sola vez
+select public.adjuntar_soporte_correspondencia((e ->> 'id')::uuid, 'prueba-f1', null, 'E.pdf', repeat('a', 64)) from t;
+select pg_temp.falla($$select public.adjuntar_soporte_correspondencia((e ->> 'id')::uuid, 'prueba-f2', null, 'E.pdf', repeat('b', 64)) from t$$, 'no se puede reemplazar');
+
+-- Reparto (CA-4) y visibilidad (CA-9)
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.afirma((select count(*) from public.correspondencia) = 0, 'sin reparto no se ve');
+select pg_temp.falla($$select public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e ->> 'id')) from t$$, 'permiso');
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select public.repartir_correspondencia((e ->> 'id')::uuid, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000006', null) from t;
+select pg_temp.falla($$select public.repartir_correspondencia((e ->> 'id')::uuid, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', ' ') from t$$, 'motivo');
+select public.repartir_correspondencia((e ->> 'id')::uuid, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', 'Competencia') from t;
+select pg_temp.soy('00000000-0000-4000-8000-000000000006');
+select pg_temp.afirma((select count(*) from public.correspondencia) = 0, 'el ajeno no ve');
+select pg_temp.falla($$select public.cerrar_correspondencia((e ->> 'id')::uuid, 'x') from t$$, 'permiso');
+select pg_temp.soy('00000000-0000-4000-8000-000000000007');
+select pg_temp.afirma((select count(*) from public.correspondencia) = 1, 'consulta ve lo de su oficina');
+select pg_temp.falla($$select public.cerrar_correspondencia((e ->> 'id')::uuid, 'x') from t$$, 'permiso');
+
+-- Respuesta (CA-6)
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+update t set s = public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e ->> 'id', 'tipo', 'carta', 'destinatario', 'Ana', 'asunto', 'Respuesta'));
+select pg_temp.falla($$select public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e ->> 'id', 'tipo', 'carta', 'destinatario', 'Ana', 'asunto', 'Otra')) from t$$, 'ya tiene una respuesta');
+select pg_temp.falla($$select public.cerrar_correspondencia((e ->> 'id')::uuid, 'x') from t$$, 'respuesta en curso');
+select pg_temp.falla($$select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004']::uuid[]) from t$$, 'Adjunta el PDF');
+select public.adjuntar_soporte_correspondencia(s, 'prueba-f3', null, 'P.pdf', repeat('c', 64)) from t;
+select pg_temp.falla($$select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000003']::uuid[]) from t$$, 'no puede aprobarla');
+select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000005']::uuid[]) from t;
+select pg_temp.falla($$select public.adjuntar_soporte_correspondencia(s, 'prueba-f4', null, 'P.pdf', repeat('d', 64)) from t$$, 'no puede cambiar');
+select pg_temp.soy('00000000-0000-4000-8000-000000000005');
+select pg_temp.falla($$select public.decidir_correspondencia(s, true, null, null) from t$$, 'turno');
+select pg_temp.soy('00000000-0000-4000-8000-000000000004');
+select pg_temp.afirma((select count(*) from public.correspondencia) = 2, 'el aprobador ve respuesta y origen');
+select pg_temp.falla($$select public.cerrar_correspondencia((e ->> 'id')::uuid, 'x') from t$$, 'permiso');
+select pg_temp.falla($$select public.decidir_correspondencia(s, false, '', null) from t$$, 'motivo');
+select public.decidir_correspondencia(s, false, 'Corregir', null) from t;
+-- Segunda ronda, completa
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select public.adjuntar_soporte_correspondencia(s, 'prueba-f4', null, 'P.pdf', repeat('d', 64)) from t;
+select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000005']::uuid[]) from t;
+select pg_temp.soy('00000000-0000-4000-8000-000000000004');
+select pg_temp.afirma((select public.decidir_correspondencia(s, true, null, '10.0.0.1') ->> 'siguiente' from t) = '00000000-0000-4000-8000-000000000005', 'pasa al siguiente');
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select pg_temp.falla($$select public.radicar_salida_correspondencia(s, 'mensajeria') from t$$, 'aprobada');
+select pg_temp.soy('00000000-0000-4000-8000-000000000005');
+select pg_temp.afirma((select public.decidir_correspondencia(s, true, null, null) ->> 'estado' from t) = 'aprobada', 'aprobada');
+select pg_temp.falla($$select public.radicar_salida_correspondencia(s, 'mensajeria') from t$$, 'Solo la ventanilla');
+
+-- Salida y cierre (CA-7)
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select pg_temp.afirma((select public.radicar_salida_correspondencia(s, 'mensajeria') from t) ~ '^S-\d{4}-\d{6}$', 'radicado de salida');
+select pg_temp.afirma((select estado from public.correspondencia, t where id = (e ->> 'id')::uuid) = 'cerrada', 'la entrada se cierra');
+select pg_temp.afirma((select count(*) from public.correspondencia_firmas, t where correspondencia_id = s and hash_sha256 = repeat('d', 64)) = 2, 'dos firmas con el hash del PDF');
+select pg_temp.falla($$select public.anular_correspondencia(s, 'x') from t$$, 'ya no se puede anular');
+select pg_temp.falla($$delete from public.correspondencia_bitacora$$, 'permission denied');
+reset role;
+-- CA-8: ni el dueño de la base puede alterar la bitácora ni las firmas.
+select pg_temp.falla($$delete from public.correspondencia_bitacora$$, 'append-only');
+select pg_temp.falla($$update public.correspondencia_firmas set ip = 'x'$$, 'append-only');
+
+-- Alertas (CA-5): un solo aviso al vencer
+update public.correspondencia set vence_en = public.hoy_colombia() - 1
+  where estado = 'radicada' and creado_por = '00000000-0000-4000-8000-000000000002';
+do $$ begin
+  perform public.avisar_vencimientos_correspondencia();
+  perform public.avisar_vencimientos_correspondencia();
+end $$;
+select pg_temp.afirma((select count(*) from public.notificaciones
+  where destinatario = '00000000-0000-4000-8000-000000000002' and entidad_tipo = 'correspondencia') = 1, 'aviso único');
+
+rollback;

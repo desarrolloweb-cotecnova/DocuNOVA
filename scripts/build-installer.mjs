@@ -36,6 +36,15 @@ drop policy if exists "memoria_objetos_select" on storage.objects;
 
 -- Tablas del esquema NUEVO
 drop table if exists
+  public.correspondencia_bitacora,
+  public.correspondencia_firmas,
+  public.correspondencia_pasos,
+  public.correspondencia,
+  public.correspondencia_consecutivos,
+  public.correspondencia_ventanilla,
+  public.correspondencia_plazos,
+  public.festivos,
+  public.aprobacion_bitacora,
   public.memoria_documentos,
   public.memoria_componentes,
   public.notificaciones,
@@ -92,6 +101,12 @@ drop function if exists
 
 -- Tipos (nuevos y antiguos)
 drop type if exists
+  public.sentido_correspondencia,
+  public.tipo_correspondencia,
+  public.medio_correspondencia,
+  public.estado_correspondencia,
+  public.estado_solicitud,
+  public.estado_paso,
   public.categoria_memoria,
   public.visibilidad_memoria,
   public.estado_memoria,

@@ -1,0 +1,181 @@
+import { diaISO } from "@/lib/fechas";
+import type { EstadoPaso } from "@/lib/tipos";
+
+/** Dominio del módulo de Correspondencia (spec 008, migración 0020). */
+
+export type Sentido = "entrada" | "salida" | "interna";
+export const SENTIDO_LABELS: Record<Sentido, string> = {
+  entrada: "Entrada",
+  salida: "Salida",
+  interna: "Interna",
+};
+
+export type TipoCorrespondencia =
+  "carta" | "memorando" | "pqrsf" | "correo_oficial";
+export const TIPO_CORRESPONDENCIA_LABELS: Record<TipoCorrespondencia, string> =
+  {
+    carta: "Carta",
+    memorando: "Memorando",
+    pqrsf: "PQRSF",
+    correo_oficial: "Correo oficial",
+  };
+
+export type MedioCorrespondencia =
+  "ventanilla" | "mensajeria" | "correo_electronico" | "formulario_web";
+export const MEDIO_LABELS: Record<MedioCorrespondencia, string> = {
+  ventanilla: "Ventanilla (en persona)",
+  mensajeria: "Mensajería",
+  correo_electronico: "Correo electrónico",
+  formulario_web: "Formulario web",
+};
+
+export type EstadoCorrespondencia =
+  | "radicada"
+  | "en_tramite"
+  | "cerrada"
+  | "proyectada"
+  | "en_aprobacion"
+  | "devuelta"
+  | "aprobada"
+  | "enviada"
+  | "anulada";
+export const ESTADO_CORRESPONDENCIA_LABELS: Record<
+  EstadoCorrespondencia,
+  string
+> = {
+  radicada: "Por repartir",
+  en_tramite: "En trámite",
+  cerrada: "Cerrada",
+  proyectada: "Proyecto",
+  en_aprobacion: "En aprobación",
+  devuelta: "Devuelta para corregir",
+  aprobada: "Aprobada, por radicar",
+  enviada: "Radicada y enviada",
+  anulada: "Anulada",
+};
+
+export type Correspondencia = {
+  id: string;
+  sentido: Sentido;
+  es_proyecto: boolean;
+  estado: EstadoCorrespondencia;
+  radicado: string | null;
+  radicado_en: string | null;
+  tipo: TipoCorrespondencia;
+  plazo_id: string | null;
+  serie_id: string | null;
+  remitente: string;
+  destinatario: string;
+  contacto: string | null;
+  asunto: string;
+  descripcion: string | null;
+  medio: MedioCorrespondencia | null;
+  folios: number;
+  anexos: string | null;
+  oficina_id: string | null;
+  responsable_id: string | null;
+  responsable_nombre: string | null;
+  vence_en: string | null;
+  respuesta_a: string | null;
+  ronda: number;
+  paso_actual: number | null;
+  cierre_motivo: string | null;
+  cerrado_en: string | null;
+  drive_file_id: string | null;
+  archivo_sha256: string | null;
+  creado_por: string;
+  creado_por_nombre: string;
+  creado_en: string;
+};
+
+export type PasoCorrespondencia = {
+  id: string;
+  ronda: number;
+  orden: number;
+  aprobador_id: string;
+  aprobador_nombre: string;
+  estado: EstadoPaso;
+  comentario: string | null;
+  decidido_en: string | null;
+};
+
+export type FirmaCorrespondencia = {
+  paso_id: string;
+  firmante_nombre: string;
+  rol: string;
+  hash_sha256: string;
+  ip: string | null;
+  firmado_en: string;
+};
+
+export type EventoCorrespondencia = {
+  id: number;
+  actor_nombre: string;
+  accion: string;
+  detalle: string | null;
+  creado_en: string;
+};
+
+export const ACCION_LABELS: Record<string, string> = {
+  radicada: "Radicada",
+  clasificada: "Clasificada",
+  repartida: "Repartida",
+  reasignada: "Reasignada",
+  cerrada: "Cerrada",
+  anulada: "Anulada",
+  soporte_adjuntado: "Soporte adjuntado",
+  proyectada: "Proyectada",
+  respuesta_proyectada: "Respuesta proyectada",
+  modificada: "Datos modificados",
+  enviada_aprobacion: "Enviada a aprobación",
+  devuelta: "Devuelta para corregir",
+  firmada: "Aprobada y firmada",
+  aprobada: "Aprobación completa",
+};
+
+/** Días calendario (AAAA-MM-DD): no pasan por zona horaria. */
+export function fechaDia(dia: string): string {
+  const [a, m, d] = dia.slice(0, 10).split("-");
+  return `${Number(d)}/${Number(m)}/${a}`;
+}
+
+/** Situación frente al plazo; null si no tiene o ya no está abierta. */
+export function situacionPlazo(
+  c: Pick<Correspondencia, "estado" | "vence_en">,
+  hoy: string,
+  limitePorVencer: string,
+): "vencida" | "por_vencer" | "a_tiempo" | null {
+  if (!c.vence_en) return null;
+  if (c.estado !== "radicada" && c.estado !== "en_tramite") return null;
+  if (c.vence_en < hoy) return "vencida";
+  return c.vence_en <= limitePorVencer ? "por_vencer" : "a_tiempo";
+}
+
+type DatosSoporte = Pick<
+  Correspondencia,
+  "id" | "radicado" | "radicado_en" | "creado_en" | "sentido"
+>;
+
+/** Nombre del PDF en Drive: el radicado, o el del proyecto si aún no lo tiene. */
+export function nombreSoporte(c: DatosSoporte): string {
+  return c.radicado ? `${c.radicado}.pdf` : `PROYECTO-${c.id.slice(0, 8)}.pdf`;
+}
+
+/** Carpeta en Drive: `Correspondencia / Año / Sentido` (CA-3). */
+export function rutaSoporte(c: DatosSoporte): string[] {
+  const anio = diaISO(new Date(c.radicado_en ?? c.creado_en)).slice(0, 4);
+  return [
+    "Correspondencia",
+    anio,
+    c.radicado ? SENTIDO_LABELS[c.sentido] : "Proyectos",
+  ];
+}
+
+/** Quita lo que tiene significado en los filtros de PostgREST. */
+export function limpiarBusqueda(q: string): string {
+  return q
+    .replace(/[,()"\\%*]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100);
+}

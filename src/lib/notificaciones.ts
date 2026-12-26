@@ -16,7 +16,10 @@ export function notificacionHref(n: Notificacion): string {
     case "documento":
       return "/documentos";
     case "registro":
-      return "/registros";
+      // La firma pendiente se decide en Documentos, no en la lista de registros.
+      return n.tipo === "aprobacion_pendiente" ? "/documentos" : "/registros";
+    case "correspondencia":
+      return `/correspondencia/${n.entidad_id}`;
     default:
       return "/notificaciones";
   }

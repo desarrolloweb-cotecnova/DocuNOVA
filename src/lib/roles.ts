@@ -90,6 +90,7 @@ const MODULOS_POR_ROL: Record<Role, string[]> = {
     "/documentos",
     "/registros",
     "/consulta",
+    "/correspondencia",
     "/memoria",
     "/configuracion",
   ],
@@ -100,6 +101,7 @@ const MODULOS_POR_ROL: Record<Role, string[]> = {
     "/documentos",
     "/registros",
     "/consulta",
+    "/correspondencia",
     "/memoria",
     "/configuracion",
   ],
@@ -110,6 +112,7 @@ const MODULOS_POR_ROL: Record<Role, string[]> = {
     "/documentos",
     "/registros",
     "/consulta",
+    "/correspondencia",
     "/memoria",
     // Solo la pestaña "Componentes Memoria Corporativa" dentro de Configuración;
     // el resto del módulo (usuarios, estructura, monitoreo de Supabase) se
@@ -122,10 +125,17 @@ const MODULOS_POR_ROL: Record<Role, string[]> = {
     "/documentos",
     "/registros",
     "/consulta",
+    "/correspondencia",
     "/memoria",
   ],
-  colaborador: ["/dashboard", "/registros", "/consulta", "/memoria"],
-  consulta: ["/dashboard", "/consulta", "/memoria"],
+  colaborador: [
+    "/dashboard",
+    "/registros",
+    "/consulta",
+    "/correspondencia",
+    "/memoria",
+  ],
+  consulta: ["/dashboard", "/consulta", "/correspondencia", "/memoria"],
   pendiente: [],
 };
 
