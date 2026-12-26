@@ -44,3 +44,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# supabase cli (estado local)
+/supabase/.temp/
+
+# el proyecto usa npm (package-lock.json)
+/pnpm-lock.yaml
+/pnpm-workspace.yaml
