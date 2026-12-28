@@ -84,6 +84,8 @@ export function CamposParticipante({
         {sugerencias.length > 0 && (
           <ul
             aria-label={`Sugerencias de ${nombreRol.toLowerCase()}`}
+            // Safari no enfoca los botones: sin esto el clic cerraría la lista.
+            onMouseDown={(e) => e.preventDefault()}
             className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-md border bg-popover shadow-md"
           >
             {sugerencias.map((s) => (

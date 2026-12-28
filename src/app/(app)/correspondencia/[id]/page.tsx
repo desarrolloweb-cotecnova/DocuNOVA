@@ -21,6 +21,7 @@ import {
   type TipoParticipante,
 } from "@/lib/correspondencia";
 import {
+  enviaCorrespondencia,
   esVentanilla,
   getCorrespondencia,
   getLimitesPlazo,
@@ -82,10 +83,12 @@ export default async function ComunicacionPage({
   const { id } = await params;
   const datos = UUID.test(id) ? await getCorrespondencia(id) : null;
   if (!datos) notFound();
-  const { c, pasos, firmas, bitacora, origen, respuesta, destino } = datos;
+  const { c, pasos, firmas, bitacora, origen, respuesta, destino, envia } =
+    datos;
 
-  const [ventanilla, gestiona, perfil, limites] = await Promise.all([
+  const [ventanilla, remite, gestiona, perfil, limites] = await Promise.all([
     esVentanilla(),
+    enviaCorrespondencia(id),
     puedeGestionar(id),
     getPerfilActual(),
     getLimitesPlazo(),
@@ -104,7 +107,7 @@ export default async function ComunicacionPage({
     !respuesta;
   const puedeAdjuntar = c.es_proyecto
     ? editable
-    : ventanilla && !c.drive_file_id && c.estado !== "anulada";
+    : (ventanilla || remite) && !c.drive_file_id && c.estado !== "anulada";
   const miTurno =
     c.estado === "en_aprobacion" &&
     pasos.some(
@@ -191,6 +194,7 @@ export default async function ComunicacionPage({
                 documento={c.destinatario_documento}
               />
             </Dato>
+            {envia && <Dato etiqueta="Oficina que envía">{envia}</Dato>}
             {destino && (
               <Dato etiqueta="Dependencia destinataria">{destino}</Dato>
             )}
@@ -455,60 +459,59 @@ export default async function ComunicacionPage({
         </Seccion>
       )}
 
-      {c.radicado &&
-        c.estado !== "anulada" &&
-        (ventanilla || c.requiere_recibido) && (
-          <Seccion titulo="Entrega">
-            <p className="text-sm">
-              {estadoEntrega(c) ?? "No requiere firma de recibido"}
-              {c.entregado_en &&
-                ` el ${fechaDia(c.entregado_en)} · Recibió ${c.recibido_por}`}
-              {c.correspondencia_planillas &&
-                ` · Planilla ${c.correspondencia_planillas.numero}`}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {c.correspondencia_planillas?.drive_file_id && (
-                <Button asChild size="sm" variant="outline">
-                  <a
-                    href={`/correspondencia/planillas/${c.planilla_id}/soporte`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <FileText className="size-4" />
-                    Ver la planilla firmada
-                  </a>
-                </Button>
-              )}
-              {ventanilla && c.requiere_recibido && (
-                <Button asChild size="sm" variant="outline">
-                  <Link
-                    href={`/correspondencia/planillas${c.planilla_id ? `/${c.planilla_id}` : ""}`}
-                  >
-                    {c.planilla_id ? "Abrir la planilla" : "Ir a entregas"}
-                  </Link>
-                </Button>
-              )}
-            </div>
-            {ventanilla && !c.planilla_id && (
-              <FormAccion
-                accion={marcarRecibido}
-                boton={
-                  c.requiere_recibido
-                    ? "Quitar la firma de recibido"
-                    : "Requerir firma de recibido"
-                }
-                variante="outline"
-              >
-                {idOculto}
-                <input
-                  type="hidden"
-                  name="requiere"
-                  value={c.requiere_recibido ? "no" : "si"}
-                />
-              </FormAccion>
+      {(estadoEntrega(c) ||
+        (ventanilla && c.radicado && c.estado !== "anulada")) && (
+        <Seccion titulo="Entrega">
+          <p className="text-sm">
+            {estadoEntrega(c) ?? "No requiere firma de recibido"}
+            {c.entregado_en &&
+              ` el ${fechaDia(c.entregado_en)} · Recibió ${c.recibido_por}`}
+            {c.correspondencia_planillas &&
+              ` · Planilla ${c.correspondencia_planillas.numero}`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {c.correspondencia_planillas?.drive_file_id && (
+              <Button asChild size="sm" variant="outline">
+                <a
+                  href={`/correspondencia/planillas/${c.planilla_id}/soporte`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <FileText className="size-4" />
+                  Ver la planilla firmada
+                </a>
+              </Button>
             )}
-          </Seccion>
-        )}
+            {ventanilla && c.requiere_recibido && (
+              <Button asChild size="sm" variant="outline">
+                <Link
+                  href={`/correspondencia/planillas${c.planilla_id ? `/${c.planilla_id}` : ""}`}
+                >
+                  {c.planilla_id ? "Abrir la planilla" : "Ir a entregas"}
+                </Link>
+              </Button>
+            )}
+          </div>
+          {ventanilla && !c.planilla_id && (
+            <FormAccion
+              accion={marcarRecibido}
+              boton={
+                c.requiere_recibido
+                  ? "Quitar la firma de recibido"
+                  : "Requerir firma de recibido"
+              }
+              variante="outline"
+            >
+              {idOculto}
+              <input
+                type="hidden"
+                name="requiere"
+                value={c.requiere_recibido ? "no" : "si"}
+              />
+            </FormAccion>
+          )}
+        </Seccion>
+      )}
 
       {puedeCorregir && (
         <Desplegable titulo="Corregir los datos de la radicación">

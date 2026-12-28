@@ -1,8 +1,9 @@
 # Spec 010 — Evolución de Correspondencia a partir de Mensajería (SICO)
 
-- **Estado:** Etapas 1 a 3 implementadas en la rama
+- **Estado:** Etapas 1 a 4 implementadas en la rama
   `mejoras/correspondencia-mensajeria`; migración 0021 aplicada el 2026-12-28;
-  migración 0022 aplicada el 2026-12-28; etapa 4 propuesta
+  migración 0022 aplicada el 2026-12-28; migración 0023
+  aplicada
 - **Fecha:** 2026-12
 - **Depende de:** 008-correspondencia (se amplía, no se reemplaza)
 - **Referencia:** «Software de Ventanilla Única. Guía para la gestión de
@@ -123,15 +124,31 @@ entregas.
 - **CA-18.** «Exportar a Excel» descarga todo lo que coincide con los filtros,
   limitado a lo que el usuario puede ver (RLS).
 
-### Etapa 4 — Radicación por las dependencias (requiere decisión)
+### Etapa 4 — Radicación por las dependencias (migración)
 
-Que cada oficina radique sus internas.
+Migración `0023_correspondencia_internas.sql`.
+
+- **CA-19.** El responsable de una oficina (con rol que pueda crear registros)
+  radica las **internas que esa oficina envía** y adjunta su PDF. No puede
+  radicar entradas ni internas de otras oficinas. La ventanilla sigue radicando
+  cualquiera.
+- **CA-20.** Toda interna registra la **oficina que envía** (la «Unidad» de
+  SICO). La ventanilla la puede corregir con traza.
+- **CA-21.** La oficina que envía **consulta** su interna, la respuesta, quién
+  la recibió y la planilla firmada (anexo C del manual), pero no la reparte, ni
+  la corrige, ni la anula, ni la cierra.
+- **CA-22.** Cuando una oficina radica, se avisa a la ventanilla para que
+  reparta.
+
+No se registra «requiere copia»: en el manual es una recomendación para imprimir
+(anexo D), no un campo del formulario ni de la consulta.
 
 ## 4. Decisiones pendientes
 
 1. ~~Radicado de salida dentro del documento~~ — **Decidido:** el sistema
    estampa el número en una copia del PDF aprobado (CA-6). No se radica antes de
    aprobar, para no gastar números en lo que se rechaza.
-2. **Quién radica las internas:** solo la ventanilla o cada oficina.
+2. ~~Quién radica las internas~~ — **Decidido:** cada oficina las suyas y la
+   ventanilla cualquiera (CA-19).
 3. **Impresoras:** medida del rollo. Conviene resolución de 203 ppp o más y
    controlador de Windows; con eso no hace falta integración adicional.

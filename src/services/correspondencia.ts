@@ -14,7 +14,7 @@ import { listOficinas } from "@/services/oficinas";
 import { listAprobadores } from "@/services/aprobaciones-registros";
 
 const COLUMNAS =
-  "id, sentido, es_proyecto, estado, radicado, radicado_en, tipo, plazo_id, serie_id, remitente, remitente_tipo, remitente_documento, destinatario, destinatario_tipo, destinatario_documento, destino_oficina_id, formato, referencia, requiere_recibido, planilla_id, entregado_en, recibido_por, contacto, asunto, descripcion, medio, folios, anexos, oficina_id, responsable_id, responsable_nombre, vence_en, respuesta_a, ronda, paso_actual, cierre_motivo, cerrado_en, drive_file_id, archivo_sha256, creado_por, creado_por_nombre, creado_en";
+  "id, sentido, es_proyecto, estado, radicado, radicado_en, tipo, plazo_id, serie_id, remitente, remitente_tipo, remitente_documento, destinatario, destinatario_tipo, destinatario_documento, destino_oficina_id, origen_oficina_id, formato, referencia, requiere_recibido, planilla_id, entregado_en, recibido_por, contacto, asunto, descripcion, medio, folios, anexos, oficina_id, responsable_id, responsable_nombre, vence_en, respuesta_a, ronda, paso_actual, cierre_motivo, cerrado_en, drive_file_id, archivo_sha256, creado_por, creado_por_nombre, creado_en";
 
 export const POR_PAGINA = 25;
 
@@ -53,7 +53,7 @@ export type FiltrosBandeja = {
   /** Días de radicación, AAAA-MM-DD; vacío = sin límite. */
   desde: string;
   hasta: string;
-  /** Oficina asignada o destinataria; vacío = todas. */
+  /** Oficina asignada, destinataria o que envía; vacío = todas. */
   oficina: string;
 };
 
@@ -118,7 +118,7 @@ function consultaBandeja(
   }
   if (oficina) {
     consulta = consulta.or(
-      `oficina_id.eq.${oficina},destino_oficina_id.eq.${oficina}`,
+      `oficina_id.eq.${oficina},destino_oficina_id.eq.${oficina},origen_oficina_id.eq.${oficina}`,
     );
   }
 
@@ -351,7 +351,7 @@ export async function getCorrespondencia(id: string) {
   };
 
   const vinculo = "id, radicado, asunto, estado";
-  const [pasos, firmas, bitacora, origen, respuesta, destino] =
+  const [pasos, firmas, bitacora, origen, respuesta, oficinas] =
     await Promise.all([
       supabase
         .from("correspondencia_pasos")
@@ -383,15 +383,17 @@ export async function getCorrespondencia(id: string) {
         .eq("respuesta_a", id)
         .neq("estado", "anulada")
         .maybeSingle(),
-      c.destino_oficina_id
-        ? supabase
-            .from("oficinas")
-            .select("nombre")
-            .eq("id", c.destino_oficina_id)
-            .maybeSingle()
-        : null,
+      supabase
+        .from("oficinas")
+        .select("id, nombre")
+        .in(
+          "id",
+          [c.destino_oficina_id, c.origen_oficina_id].filter((o) => o !== null),
+        ),
     ]);
 
+  const nombreOficina = (o: string | null): string | null =>
+    oficinas.data?.find((x) => x.id === o)?.nombre ?? null;
   return {
     c,
     pasos: (pasos.data as PasoCorrespondencia[] | null) ?? [],
@@ -399,7 +401,8 @@ export async function getCorrespondencia(id: string) {
     bitacora: (bitacora.data as EventoCorrespondencia[] | null) ?? [],
     origen: (origen?.data as Vinculada | null | undefined) ?? null,
     respuesta: (respuesta.data as Vinculada | null) ?? null,
-    destino: (destino?.data?.nombre as string | undefined) ?? null,
+    destino: nombreOficina(c.destino_oficina_id),
+    envia: nombreOficina(c.origen_oficina_id),
   };
 }
 
@@ -459,6 +462,13 @@ export async function buscarParticipantesPorNombre(
 export async function esVentanilla(): Promise<boolean> {
   const supabase = await createClient();
   const { data } = await supabase.rpc("es_ventanilla");
+  return data === true;
+}
+
+/** ¿Es una interna enviada por una oficina del usuario? (spec 010, etapa 4). */
+export async function enviaCorrespondencia(id: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("envia_correspondencia", { p_id: id });
   return data === true;
 }
 

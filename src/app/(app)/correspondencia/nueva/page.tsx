@@ -41,31 +41,59 @@ export default async function NuevaCorrespondenciaPage({
   let titulo: string;
   let contenido: React.ReactNode;
 
+  if (sentido === "entrada" && !ventanilla) redirect("/correspondencia");
+  if (sentido !== "entrada" && !creaRegistros(await rolDelUsuario())) {
+    redirect("/correspondencia");
+  }
+
+  const [oficinas, responsables, perfil] = await Promise.all([
+    listOficinas(),
+    listResponsablesIds(),
+    getPerfilActual(),
+  ]);
+  // Oficinas en cuyo nombre puede radicar una interna o proyectar una salida.
+  const propias = oficinas.filter(
+    (o) =>
+      o.activo &&
+      (ventanilla || responsables[o.id]?.includes(perfil?.usuario_id ?? "")),
+  );
+  const sinOficina = (
+    <p className="text-sm text-muted-foreground">
+      Para enviar comunicaciones debes ser responsable de una oficina. Pídele a
+      un administrador que te asigne en Dependencias.
+    </p>
+  );
+
   if (sentido === "entrada" || sentido === "interna") {
-    if (!ventanilla) redirect("/correspondencia");
-    const [todos, oficinas] = await Promise.all([listPlazos(), listOficinas()]);
+    const todos = await listPlazos();
     const plazos = todos.filter((p) => p.activo);
     titulo = sentido === "entrada" ? "Radicar entrada" : "Radicar interna";
-    contenido = (
-      <FormRadicar>
-        <input type="hidden" name="sentido" value={sentido} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <CampoTipo />
-          <CampoSelect
-            nombre="plazo_id"
-            etiqueta="Plazo de respuesta"
-            vacio="Sin plazo legal"
-            opciones={plazos.map((p) => ({
-              id: p.id,
-              nombre: `${p.nombre} (${p.dias_habiles} días hábiles)`,
-            }))}
+    contenido =
+      sentido === "interna" && propias.length === 0 ? (
+        sinOficina
+      ) : (
+        <FormRadicar>
+          <input type="hidden" name="sentido" value={sentido} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <CampoTipo />
+            <CampoSelect
+              nombre="plazo_id"
+              etiqueta="Plazo de respuesta"
+              vacio="Sin plazo legal"
+              opciones={plazos.map((p) => ({
+                id: p.id,
+                nombre: `${p.nombre} (${p.dias_habiles} días hábiles)`,
+              }))}
+            />
+          </div>
+          <CamposRecibida
+            sentido={sentido}
+            oficinas={oficinas}
+            remitentes={propias}
           />
-        </div>
-        <CamposRecibida sentido={sentido} oficinas={oficinas} />
-      </FormRadicar>
-    );
+        </FormRadicar>
+      );
   } else {
-    if (!creaRegistros(await rolDelUsuario())) redirect("/correspondencia");
     const origen = respuesta_a ? await getCorrespondencia(respuesta_a) : null;
     if (respuesta_a && !origen) redirect("/correspondencia");
 
@@ -90,24 +118,10 @@ export default async function NuevaCorrespondenciaPage({
         </FormAccion>
       );
     } else {
-      const [oficinas, responsables, perfil] = await Promise.all([
-        listOficinas(),
-        listResponsablesIds(),
-        getPerfilActual(),
-      ]);
-      const propias = oficinas.filter(
-        (o) =>
-          o.activo &&
-          (ventanilla ||
-            responsables[o.id]?.includes(perfil?.usuario_id ?? "")),
-      );
       titulo = "Proyectar salida";
       contenido =
         propias.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Para proyectar una salida debes ser responsable de una oficina.
-            Pídele a un administrador que te asigne en Dependencias.
-          </p>
+          sinOficina
         ) : (
           <FormAccion accion={guardarProyecto} boton="Guardar proyecto" abrir>
             <CampoSelect

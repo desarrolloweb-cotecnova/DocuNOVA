@@ -209,14 +209,35 @@ function CampoRecibido({ marcado }: { marcado?: boolean }) {
 export function CamposRecibida({
   sentido,
   oficinas,
+  remitentes = oficinas,
   c,
 }: {
   sentido: Sentido;
   oficinas: Oficina[];
+  /** Oficinas por las que el usuario puede enviar una interna. */
+  remitentes?: Oficina[];
   c?: Partial<Correspondencia>;
 }) {
+  const opciones = (lista: Oficina[], actual?: string | null) =>
+    lista
+      .filter((o) => o.activo || o.id === actual)
+      .map((o) => ({ id: o.id, nombre: `${o.codigo} · ${o.nombre}` }));
+  const envian = opciones(remitentes, c?.origen_oficina_id);
   return (
     <>
+      {sentido === "interna" && (
+        <CampoSelect
+          nombre="origen_oficina_id"
+          etiqueta="Oficina que envía"
+          vacio={envian.length === 1 && !c ? undefined : "Elegir oficina…"}
+          valor={
+            c?.origen_oficina_id ??
+            (envian.length === 1 && !c ? envian[0].id : "")
+          }
+          opciones={envian}
+          obligatorio
+        />
+      )}
       <CamposParticipante
         rol="remitente"
         etiquetaContacto="Correo, teléfono o dirección (opcional)"
@@ -243,9 +264,7 @@ export function CamposRecibida({
           etiqueta="Dependencia destinataria"
           vacio="Sin definir"
           valor={c?.destino_oficina_id}
-          opciones={oficinas
-            .filter((o) => o.activo || o.id === c?.destino_oficina_id)
-            .map((o) => ({ id: o.id, nombre: `${o.codigo} · ${o.nombre}` }))}
+          opciones={opciones(oficinas, c?.destino_oficina_id)}
         />
         <CampoMedio etiqueta="Medio de recepción" valor={c?.medio} />
       </div>

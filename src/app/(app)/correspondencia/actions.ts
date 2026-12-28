@@ -25,8 +25,11 @@ import {
 } from "@/lib/correspondencia";
 import {
   buscarParticipantesPorNombre,
+  enviaCorrespondencia,
+  esVentanilla,
   getPlanilla,
   listVentanillaIds,
+  puedeGestionar,
 } from "@/services/correspondencia";
 
 export type ResultadoCorrespondencia = {
@@ -93,6 +96,12 @@ async function leer(supabase: Supabase, id: string) {
   > | null;
 }
 
+/** Quienes actúan como ventanilla o, si no hay designados, administradores. */
+async function idsVentanilla(supabase: Supabase): Promise<string[]> {
+  const ids = await listVentanillaIds();
+  return ids.length > 0 ? ids : getAprobadoresIds(supabase);
+}
+
 /** Lo que se digita al radicar y la ventanilla puede corregir después. */
 const CAMPOS_RECIBIDA = [
   "remitente",
@@ -103,6 +112,7 @@ const CAMPOS_RECIBIDA = [
   "destinatario_tipo",
   "destinatario_documento",
   "destino_oficina_id",
+  "origen_oficina_id",
   "asunto",
   "descripcion",
   "referencia",
@@ -117,7 +127,7 @@ export async function radicar(
   _prev: ResultadoCorrespondencia,
   formData: FormData,
 ): Promise<ResultadoCorrespondencia> {
-  const { supabase } = await requireAuth();
+  const { supabase, user } = await requireAuth();
   const { data, error } = await supabase.rpc("radicar_correspondencia", {
     p: campos(formData, [
       "sentido",
@@ -129,6 +139,20 @@ export async function radicar(
   });
   if (error) return fallo(error);
   const { id, radicado } = data as { id: string; radicado: string };
+  // CA-22: lo que radica una oficina lo reparte la ventanilla.
+  const { data: ventanilla } = await supabase.rpc("es_ventanilla");
+  if (ventanilla !== true) {
+    await emitirNotificaciones(supabase, {
+      destinatarios: (await idsVentanilla(supabase)).filter(
+        (u) => u !== user.id,
+      ),
+      tipo: "correspondencia_asignada",
+      asunto: `Interna por repartir: ${radicado}`,
+      mensaje: str(formData.get("asunto")),
+      entidadTipo: "correspondencia",
+      entidadId: id,
+    });
+  }
   refrescar();
   return { ok: true, mensaje: `Radicada con el número ${radicado}.`, id };
 }
@@ -364,10 +388,10 @@ export async function prepararSoporte(
 ): Promise<Carga> {
   const { supabase } = await requireAuth();
   const c = await leer(supabase, id);
-  const { data: puede } = c?.es_proyecto
-    ? await supabase.rpc("puede_gestionar_correspondencia", { p_id: id })
-    : await supabase.rpc("es_ventanilla");
-  if (!c || puede !== true) {
+  const puede = c?.es_proyecto
+    ? await puedeGestionar(id)
+    : (await esVentanilla()) || (await enviaCorrespondencia(id));
+  if (!c || !puede) {
     return { ok: false, mensaje: "No tienes permiso para adjuntar." };
   }
   return abrirCarga(archivo, {
@@ -546,12 +570,7 @@ export async function decidirCorrespondencia(
   } else {
     const destinatarios = c ? [c.creado_por] : [];
     if (estado === "aprobada") {
-      const ventanilla = await listVentanillaIds();
-      destinatarios.push(
-        ...(ventanilla.length > 0
-          ? ventanilla
-          : await getAprobadoresIds(supabase)),
-      );
+      destinatarios.push(...(await idsVentanilla(supabase)));
     }
     await emitirNotificaciones(supabase, {
       destinatarios,

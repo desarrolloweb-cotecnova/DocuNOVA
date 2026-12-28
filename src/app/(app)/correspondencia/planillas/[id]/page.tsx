@@ -163,8 +163,8 @@ export default async function PlanillaPage({
           <CardContent>
             {pendientes > 0 ? (
               <p className="text-sm text-muted-foreground">
-                Registra primero el resultado de las entregas ({pendientes}{" "}
-                pendientes).
+                Registra primero el resultado de todas las entregas. Faltan:{" "}
+                {pendientes}.
               </p>
             ) : (
               <AdjuntarSoporte

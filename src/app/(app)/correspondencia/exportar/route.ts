@@ -68,6 +68,13 @@ export async function GET(req: Request) {
     ],
     ["Documento destinatario", (c) => c.destinatario_documento],
     [
+      "Oficina que envía",
+      (c) =>
+        c.es_proyecto
+          ? c.oficina_nombre
+          : (oficinas.get(c.origen_oficina_id ?? "") ?? null),
+    ],
+    [
       "Dependencia destinataria",
       (c) => oficinas.get(c.destino_oficina_id ?? "") ?? null,
     ],

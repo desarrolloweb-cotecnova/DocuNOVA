@@ -46,6 +46,10 @@ insert into public.oficinas (id, unidad_id, codigo, nombre)
   values ('00000000-0000-4000-9000-000000000002', '00000000-0000-4000-9000-000000000001', 'PRUEBA-O', 'Oficina prueba');
 insert into public.responsables_oficina (oficina_id, usuario_id)
   values ('00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000007');
+insert into public.oficinas (id, unidad_id, codigo, nombre)
+  values ('00000000-0000-4000-9000-000000000003', '00000000-0000-4000-9000-000000000001', 'PRUEBA-2', 'Oficina que envía');
+insert into public.responsables_oficina (oficina_id, usuario_id)
+  values ('00000000-0000-4000-9000-000000000003', '00000000-0000-4000-8000-000000000006');
 insert into public.correspondencia_ventanilla values ('00000000-0000-4000-8000-000000000002');
 
 -- Festivos y días hábiles
@@ -205,6 +209,49 @@ select pg_temp.soy('00000000-0000-4000-8000-000000000003');
 select pg_temp.afirma((select count(*) from public.correspondencia_planillas) = 1, 'el responsable ve la planilla de lo suyo');
 select pg_temp.soy('00000000-0000-4000-8000-000000000002');
 select public.anular_correspondencia(b, 'Fin de la prueba') from q;
+
+-- Internas radicadas por la oficina que envía (spec 010, etapa 4)
+create temp table w as select '{"sentido":"interna","tipo":"memorando","medio":"ventanilla","remitente":"Oficina 2","destinatario":"B","asunto":"Interna propia","requiere_recibido":"on","origen_oficina_id":"00000000-0000-4000-9000-000000000003"}'::jsonb as p, null::uuid as i, null::uuid as pl;
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.falla($$select public.radicar_correspondencia(p) from w$$, 'responsable de la oficina');
+select pg_temp.soy('00000000-0000-4000-8000-000000000007');
+select pg_temp.falla($$select public.radicar_correspondencia(p || '{"origen_oficina_id":"00000000-0000-4000-9000-000000000002"}') from w$$, 'responsable de la oficina');
+select pg_temp.soy('00000000-0000-4000-8000-000000000006');
+select pg_temp.falla($$select public.radicar_correspondencia(p || '{"sentido":"entrada"}') from w$$, 'Solo la ventanilla');
+select pg_temp.falla($$select public.radicar_correspondencia(p || '{"sentido":"salida"}') from w$$, 'Solo la ventanilla');
+select pg_temp.falla($$select public.radicar_correspondencia(p || '{"origen_oficina_id":""}') from w$$, 'Solo la ventanilla');
+select pg_temp.falla($$select public.radicar_correspondencia(p || '{"origen_oficina_id":"00000000-0000-4000-9000-000000000002"}') from w$$, 'Solo la ventanilla');
+update w set i = (public.radicar_correspondencia(p) ->> 'id')::uuid;
+select pg_temp.afirma((select count(*) from public.correspondencia) = 1, 'la oficina ve solo la interna que envió');
+select public.adjuntar_soporte_correspondencia(i, 'int-f1', null, 'I.pdf', repeat('1', 64)) from w;
+select pg_temp.falla($$select public.adjuntar_soporte_correspondencia(i, 'int-f2', null, 'I.pdf', repeat('2', 64)) from w$$, 'no se puede reemplazar');
+select pg_temp.falla($$select public.repartir_correspondencia(i, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', null) from w$$, 'permiso');
+select pg_temp.falla($$select public.corregir_correspondencia(i, p, 'x') from w$$, 'Solo la ventanilla');
+select pg_temp.falla($$select public.anular_correspondencia(i, 'x') from w$$, '');
+select pg_temp.falla($$select public.cerrar_correspondencia(i, 'x') from w$$, 'permiso');
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.falla($$select public.adjuntar_soporte_correspondencia(i, 'int-f3', null, 'I.pdf', repeat('3', 64)) from w$$, 'oficina que envía');
+-- La ventanilla corrige la oficina con traza; si no se envía el dato, se conserva.
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select public.corregir_correspondencia(i, (p - 'origen_oficina_id') || '{"asunto":"Interna corregida"}', 'x') from w;
+select pg_temp.afirma((select origen_oficina_id is not null from public.correspondencia, w where id = i), 'conserva la oficina que envía');
+select public.corregir_correspondencia(i, p || '{"asunto":"Interna corregida","origen_oficina_id":"00000000-0000-4000-9000-000000000002"}', 'y') from w;
+select pg_temp.afirma((select detalle from public.correspondencia_bitacora, w where correspondencia_id = i and accion = 'corregida' order by id desc limit 1)
+  = 'Oficina que envía: «Oficina que envía» → «Oficina prueba». Motivo: y', 'traza de la oficina que envía');
+select public.corregir_correspondencia(i, p || '{"asunto":"Interna corregida"}', 'z') from w;
+-- Anexo C del manual: la oficina que envía consulta la entrega y su planilla.
+update w set pl = public.crear_planilla_correspondencia(array[i]);
+select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', i, 'resultado', 'entregada', 'fecha', public.hoy_colombia(), 'recibido_por', 'Eva'))) from w;
+select public.adjuntar_planilla_correspondencia(pl, 'pl-int', null, 'P.pdf', repeat('4', 64)) from w;
+select pg_temp.soy('00000000-0000-4000-8000-000000000006');
+select pg_temp.afirma((select recibido_por = 'Eva' from public.correspondencia, w where id = i), 'la oficina que envía ve quién recibió');
+select pg_temp.afirma((select count(*) from public.correspondencia_planillas) = 1, 'y solo la planilla de su interna');
+-- Una entrada no guarda oficina que envía.
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+create temp table z as select (public.radicar_correspondencia(p || '{"sentido":"entrada"}') ->> 'id')::uuid as id from w;
+select pg_temp.afirma((select origen_oficina_id is null from public.correspondencia join z using (id)), 'entrada sin oficina que envía');
+select public.anular_correspondencia(id, 'Fin de la prueba') from z;
+select public.cerrar_correspondencia(i, 'Fin de la prueba') from w;
 
 reset role;
 -- CA-8: ni el dueño de la base puede alterar la bitácora ni las firmas.

@@ -102,6 +102,8 @@ export type Correspondencia = {
   destinatario_documento: string | null;
   /** Dependencia a la que viene dirigida; propone el reparto. */
   destino_oficina_id: string | null;
+  /** Oficina que envía una interna. */
+  origen_oficina_id: string | null;
   formato: FormatoCorrespondencia | null;
   referencia: string | null;
   requiere_recibido: boolean;
@@ -236,15 +238,20 @@ export function rutaPlanilla(p: Pick<Planilla, "numero">): string[] {
   return ["Correspondencia", p.numero.slice(2, 6), "Planillas"];
 }
 
-/** Estado de la entrega, o null si no requiere firma de recibido. */
+/**
+ * Estado de la entrega, o null si no aplica: no requiere firma de recibido, aún
+ * no tiene radicado o se anuló sin entregar.
+ */
 export function estadoEntrega(
   c: Pick<
     Correspondencia,
-    "requiere_recibido" | "planilla_id" | "entregado_en"
+    "requiere_recibido" | "planilla_id" | "entregado_en" | "radicado" | "estado"
   >,
 ): string | null {
-  if (!c.requiere_recibido) return null;
   if (c.entregado_en) return "Entregada";
+  if (!c.requiere_recibido || !c.radicado || c.estado === "anulada") {
+    return null;
+  }
   return c.planilla_id ? "En planilla" : "Por entregar";
 }
 

@@ -45,6 +45,7 @@ drop table if exists
   public.correspondencia_ventanilla,
   public.correspondencia_plazos,
   public.festivos,
+  public.impersonacion_log,
   public.aprobacion_bitacora,
   public.memoria_documentos,
   public.memoria_componentes,

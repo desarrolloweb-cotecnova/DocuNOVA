@@ -118,11 +118,6 @@ export default async function CorrespondenciaPage({
               </Link>
             </Button>
             <Button asChild size="sm" variant="outline">
-              <Link href="/correspondencia/nueva?sentido=interna">
-                Radicar interna
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
               <Link href="/correspondencia/planillas">
                 <ClipboardCheck className="size-4" />
                 Entregas
@@ -131,11 +126,18 @@ export default async function CorrespondenciaPage({
           </>
         )}
         {creaRegistros(rol) && (
-          <Button asChild size="sm" variant="outline">
-            <Link href="/correspondencia/nueva?sentido=salida">
-              Proyectar salida
-            </Link>
-          </Button>
+          <>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/correspondencia/nueva?sentido=interna">
+                Radicar interna
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/correspondencia/nueva?sentido=salida">
+                Proyectar salida
+              </Link>
+            </Button>
+          </>
         )}
         {apruebaTRD(rol) && (
           <Button asChild size="sm" variant="ghost" className="sm:ml-auto">
@@ -293,7 +295,7 @@ export default async function CorrespondenciaPage({
 
       {error ? (
         <p className="text-sm text-destructive">
-          No se pudo cargar la correspondencia. Verifica que la migración 0022
+          No se pudo cargar la correspondencia. Verifica que la migración 0023
           esté aplicada en Supabase.
         </p>
       ) : filas.length === 0 ? (
@@ -371,11 +373,9 @@ export default async function CorrespondenciaPage({
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       {ESTADO_CORRESPONDENCIA_LABELS[c.estado]}
-                      {c.estado !== "anulada" && c.radicado && (
-                        <span className="block text-xs text-muted-foreground">
-                          {estadoEntrega(c)}
-                        </span>
-                      )}
+                      <span className="block text-xs text-muted-foreground">
+                        {estadoEntrega(c)}
+                      </span>
                     </td>
                   </tr>
                 );
