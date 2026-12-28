@@ -105,6 +105,19 @@ export async function listCorrespondencia(filtros: {
   return { filas, total: count ?? 0, error: Boolean(error) };
 }
 
+/** Id de la comunicación con ese radicado, si el usuario puede verla. */
+export async function getIdPorRadicado(
+  radicado: string,
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("correspondencia")
+    .select("id")
+    .eq("radicado", radicado)
+    .maybeSingle();
+  return data?.id ?? null;
+}
+
 /** Contadores del tablero. */
 export async function getResumenCorrespondencia(limites: {
   hoy: string;

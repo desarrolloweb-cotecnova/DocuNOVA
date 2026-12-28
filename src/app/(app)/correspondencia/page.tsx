@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ChevronRight, PenLine, Plus, Search, Settings2 } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
 import { apruebaTRD, creaRegistros } from "@/lib/roles";
@@ -10,6 +11,7 @@ import {
   SENTIDO_LABELS,
   TIPO_CORRESPONDENCIA_LABELS,
   fechaDia,
+  radicadoExacto,
   situacionPlazo,
 } from "@/lib/correspondencia";
 import { fechaCorta } from "@/lib/fechas";
@@ -17,12 +19,14 @@ import {
   POR_PAGINA,
   VISTAS,
   esVentanilla,
+  getIdPorRadicado,
   getLimitesPlazo,
   getResumenCorrespondencia,
   listCorrespondencia,
   listCorrespondenciaPorFirmar,
   type Vista,
 } from "@/services/correspondencia";
+import { CopiarRadicado } from "@/components/copiar-radicado";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -54,6 +58,11 @@ export default async function CorrespondenciaPage({
   ) as Vista;
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const pagina = Math.max(1, Math.floor(Number(params.pagina)) || 1);
+
+  // Radicado exacto (escrito o leído del QR): abre la comunicación.
+  const radicado = radicadoExacto(q);
+  const encontrada = radicado && (await getIdPorRadicado(radicado));
+  if (encontrada) redirect(`/correspondencia/${encontrada}`);
 
   // Respaldo del cron diario: cada aviso se emite una sola vez.
   const supabase = await createClient();
@@ -237,6 +246,9 @@ export default async function CorrespondenciaPage({
                       >
                         {c.radicado ?? "Sin radicar"}
                       </Link>
+                      {c.radicado && (
+                        <CopiarRadicado radicado={c.radicado} compacto />
+                      )}
                       <span className="block text-xs text-muted-foreground">
                         {SENTIDO_LABELS[c.sentido]} ·{" "}
                         {fechaCorta(c.radicado_en ?? c.creado_en)}

@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   fechaDia,
   limpiarBusqueda,
+  llevaEstampado,
   nombreSoporte,
+  radicadoExacto,
   rutaSoporte,
   situacionPlazo,
+  tieneEtiqueta,
 } from "./correspondencia";
 
 const base = {
@@ -52,6 +55,30 @@ describe("correspondencia", () => {
 
   it("formatea días calendario sin correrlos por zona horaria", () => {
     expect(fechaDia("2026-12-01")).toBe("1/12/2026");
+  });
+
+  it("reconoce un radicado exacto, también leído con teclado inglés", () => {
+    expect(radicadoExacto(" e-2026-000001 ")).toBe("E-2026-000001");
+    expect(radicadoExacto("S'2026'000012")).toBe("S-2026-000012");
+    expect(radicadoExacto("E-2026")).toBeNull();
+    expect(radicadoExacto("Respuesta a E-2026-000001")).toBeNull();
+  });
+
+  it("solo da etiqueta a las entradas vigentes", () => {
+    const c = { radicado: "E-2026-000001", estado: "radicada" as const };
+    expect(tieneEtiqueta({ ...c, sentido: "entrada" })).toBe(true);
+    expect(tieneEtiqueta({ ...c, sentido: "salida" })).toBe(false);
+    expect(tieneEtiqueta({ ...c, sentido: "interna" })).toBe(false);
+    expect(tieneEtiqueta({ ...c, sentido: "entrada", estado: "anulada" })).toBe(
+      false,
+    );
+  });
+
+  it("estampa solo salidas y respuestas ya radicadas", () => {
+    const radicado = "S-2026-000001";
+    expect(llevaEstampado({ es_proyecto: true, radicado })).toBe(true);
+    expect(llevaEstampado({ es_proyecto: true, radicado: null })).toBe(false);
+    expect(llevaEstampado({ es_proyecto: false, radicado })).toBe(false);
   });
 
   it("neutraliza los caracteres de filtro en la búsqueda", () => {

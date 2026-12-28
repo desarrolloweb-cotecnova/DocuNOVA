@@ -171,6 +171,31 @@ export function rutaSoporte(c: DatosSoporte): string[] {
   ];
 }
 
+/** Solo las entradas llevan etiqueta impresa (spec 010). */
+export function tieneEtiqueta(
+  c: Pick<Correspondencia, "sentido" | "radicado" | "estado">,
+): boolean {
+  return (
+    c.sentido === "entrada" && c.radicado !== null && c.estado !== "anulada"
+  );
+}
+
+/** Salidas y respuestas ya radicadas: su PDF se firmó antes de tener número. */
+export function llevaEstampado(
+  c: Pick<Correspondencia, "es_proyecto" | "radicado">,
+): boolean {
+  return c.es_proyecto && c.radicado !== null;
+}
+
+/**
+ * Radicado exacto escrito o leído con un lector de códigos, o null. Un lector
+ * configurado con teclado inglés escribe `'` en lugar de `-` en Windows.
+ */
+export function radicadoExacto(q: string): string | null {
+  const r = q.trim().toUpperCase().replace(/'/g, "-");
+  return /^[ESI]-\d{4}-\d{6}$/.test(r) ? r : null;
+}
+
 /** Quita lo que tiene significado en los filtros de PostgREST. */
 export function limpiarBusqueda(q: string): string {
   return q

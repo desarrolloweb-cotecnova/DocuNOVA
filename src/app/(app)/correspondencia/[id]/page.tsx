@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileText, Reply } from "lucide-react";
+import { ArrowLeft, FileText, Printer, Reply, Stamp } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
 import { fechaHora } from "@/lib/fechas";
 import { roleLabel } from "@/lib/roles";
@@ -12,7 +12,9 @@ import {
   SENTIDO_LABELS,
   TIPO_CORRESPONDENCIA_LABELS,
   fechaDia,
+  llevaEstampado,
   situacionPlazo,
+  tieneEtiqueta,
 } from "@/lib/correspondencia";
 import {
   esVentanilla,
@@ -45,6 +47,7 @@ import {
   CamposReparto,
   FormAccion,
 } from "@/components/correspondencia-formularios";
+import { CopiarRadicado } from "@/components/copiar-radicado";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -137,6 +140,23 @@ export default async function ComunicacionPage({
             {c.radicado ?? "Sin radicar"}
           </CardTitle>
           <p>{c.asunto}</p>
+          {c.radicado && (
+            <div className="flex flex-wrap gap-2 pt-2">
+              <CopiarRadicado radicado={c.radicado} />
+              {ventanilla && tieneEtiqueta(c) && (
+                <Button asChild size="sm" variant="outline">
+                  <a
+                    href={`/correspondencia/etiqueta/${c.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Printer className="size-4" />
+                    Imprimir etiqueta
+                  </a>
+                </Button>
+              )}
+            </div>
+          )}
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -209,7 +229,19 @@ export default async function ComunicacionPage({
 
           <div className="flex flex-col gap-3 border-t pt-4">
             {c.drive_file_id ? (
-              <div>
+              <div className="flex flex-wrap gap-2">
+                {llevaEstampado(c) && (
+                  <Button asChild size="sm">
+                    <a
+                      href={`/correspondencia/${c.id}/soporte?radicado`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Stamp className="size-4" />
+                      PDF con radicado
+                    </a>
+                  </Button>
+                )}
                 <Button asChild size="sm" variant="outline">
                   <a
                     href={`/correspondencia/${c.id}/soporte`}
@@ -217,7 +249,7 @@ export default async function ComunicacionPage({
                     rel="noreferrer"
                   >
                     <FileText className="size-4" />
-                    Ver el PDF
+                    {llevaEstampado(c) ? "Original firmado" : "Ver el PDF"}
                   </a>
                 </Button>
               </div>
