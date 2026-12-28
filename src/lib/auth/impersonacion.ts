@@ -18,8 +18,11 @@ import { cookies } from "next/headers";
 
 /** Marcador httpOnly y firmado: `actorId:objetivoId:hmac`. */
 export const IMPERSONATOR_COOKIE = "docunova-imp";
-/** Respaldo httpOnly de las cookies de sesión del administrador (base64 JSON). */
-export const BACKUP_COOKIE = "docunova-imp-backup";
+/**
+ * Prefijo del respaldo httpOnly de la sesión del administrador. Va una cookie por
+ * cada una de la sesión: juntas superan los 4 KB y el navegador las descartaría.
+ */
+const PREFIJO_RESPALDO = "docunova-imp-backup.";
 
 const MAX_EDAD = 60 * 60 * 8; // 8 horas
 
@@ -87,30 +90,23 @@ const OPCIONES_SESION = {
 };
 
 /**
- * Guarda las cookies de sesión actuales (del administrador) en una cookie de
- * respaldo httpOnly y las elimina, dejando el store listo para la sesión del
+ * Copia las cookies de sesión actuales (del administrador) a su respaldo
+ * httpOnly y las elimina, dejando el store listo para la sesión del
  * objetivo. Debe llamarse ANTES de forjar la sesión del objetivo.
  */
 export async function respaldarYlimpiarSesion(): Promise<void> {
   const store = await cookies();
-  const sesion = store
-    .getAll()
-    .filter((c) => esCookieSesion(c.name))
-    .map((c) => ({ name: c.name, value: c.value }));
-
-  store.set(
-    BACKUP_COOKIE,
-    Buffer.from(JSON.stringify(sesion)).toString("base64"),
-    {
+  const sesion = store.getAll().filter((c) => esCookieSesion(c.name));
+  for (const c of sesion) {
+    store.set(PREFIJO_RESPALDO + c.name, c.value, {
       httpOnly: true,
       path: "/",
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       maxAge: MAX_EDAD,
-    },
-  );
-
-  for (const c of sesion) store.delete(c.name);
+    });
+    store.delete(c.name);
+  }
 }
 
 /**
@@ -120,10 +116,11 @@ export async function respaldarYlimpiarSesion(): Promise<void> {
 export async function borrarCookiesSesion(): Promise<void> {
   const store = await cookies();
   for (const c of store.getAll()) {
-    if (esCookieSesion(c.name)) store.delete(c.name);
+    if (esCookieSesion(c.name) || c.name.startsWith(PREFIJO_RESPALDO)) {
+      store.delete(c.name);
+    }
   }
   store.delete(IMPERSONATOR_COOKIE);
-  store.delete(BACKUP_COOKIE);
 }
 
 /**
@@ -132,20 +129,16 @@ export async function borrarCookiesSesion(): Promise<void> {
  */
 export async function restaurarSesion(): Promise<boolean> {
   const store = await cookies();
-  const respaldo = store.get(BACKUP_COOKIE)?.value;
+  const respaldo = store
+    .getAll()
+    .filter((c) => c.name.startsWith(PREFIJO_RESPALDO));
 
   await borrarCookiesSesion();
 
-  if (!respaldo) return false;
-  try {
-    const sesion = JSON.parse(
-      Buffer.from(respaldo, "base64").toString("utf8"),
-    ) as { name: string; value: string }[];
-    for (const c of sesion) store.set(c.name, c.value, OPCIONES_SESION);
-    return sesion.length > 0;
-  } catch {
-    return false;
+  for (const c of respaldo) {
+    store.set(c.name.slice(PREFIJO_RESPALDO.length), c.value, OPCIONES_SESION);
   }
+  return respaldo.length > 0;
 }
 
 /** Fija el marcador firmado de impersonación (httpOnly). */
