@@ -1,8 +1,8 @@
 # Spec 010 — Evolución de Correspondencia a partir de Mensajería (SICO)
 
-- **Estado:** Etapas 1 y 2 implementadas en la rama
+- **Estado:** Etapas 1 a 3 implementadas en la rama
   `mejoras/correspondencia-mensajeria`; migración 0021 aplicada el 2026-12-28;
-  etapas 3 y 4 propuestas
+  migración 0022 aplicada el 2026-12-28; etapa 4 propuesta
 - **Fecha:** 2026-12
 - **Depende de:** 008-correspondencia (se amplía, no se reemplaza)
 - **Referencia:** «Software de Ventanilla Única. Guía para la gestión de
@@ -103,9 +103,25 @@ tipo de participante y el formato.
 
 ### Etapa 3 — Entrega y recibido (migración)
 
-Marcar «requiere firma de recibido», generar la planilla «Correspondencia
-entregada», adjuntar la planilla firmada, estado de entrega, filtros por fecha y
-oficina, y exportación a Excel.
+Migración `0022_correspondencia_entregas.sql`. Solo la ventanilla gestiona las
+entregas.
+
+- **CA-12.** Al radicar o proyectar se indica si **requiere firma de recibido**.
+  La ventanilla puede cambiarlo después mientras no esté en una planilla.
+- **CA-13.** La ventanilla elige lo pendiente y genera la planilla
+  «Correspondencia entregada» (`P-2026-0001`), que se imprime con espacio para
+  firma y fecha. Una comunicación está en una sola planilla a la vez.
+- **CA-14.** Por cada comunicación se registra quién recibió y cuándo, o que no
+  se entregó; en ese caso sale de la planilla y vuelve a quedar pendiente.
+- **CA-15.** Con todas las entregas registradas se adjunta la planilla firmada
+  (PDF en Drive con SHA-256), que la **cierra**: ya no cambia ni se reemplaza.
+- **CA-16.** Quien puede ver una comunicación ve su estado de entrega y abre la
+  planilla firmada, como en SICO (anexo C). Como ahí figuran otras
+  comunicaciones, la planilla **no imprime el asunto**.
+- **CA-17.** La bandeja se filtra por fecha de radicación y oficina (asignada o
+  destinataria), y tiene la vista «Por entregar».
+- **CA-18.** «Exportar a Excel» descarga todo lo que coincide con los filtros,
+  limitado a lo que el usuario puede ver (RLS).
 
 ### Etapa 4 — Radicación por las dependencias (requiere decisión)
 

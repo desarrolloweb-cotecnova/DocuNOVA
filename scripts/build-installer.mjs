@@ -40,6 +40,7 @@ drop table if exists
   public.correspondencia_firmas,
   public.correspondencia_pasos,
   public.correspondencia,
+  public.correspondencia_planillas,
   public.correspondencia_consecutivos,
   public.correspondencia_ventanilla,
   public.correspondencia_plazos,

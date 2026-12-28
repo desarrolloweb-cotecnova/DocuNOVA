@@ -1,17 +1,20 @@
 import { createClient } from "@/lib/supabase/server";
 import { diaISO } from "@/lib/fechas";
 import {
+  diaValido,
   limpiarBusqueda,
   type Correspondencia,
   type EventoCorrespondencia,
   type FirmaCorrespondencia,
   type Participante,
   type PasoCorrespondencia,
+  type Planilla,
 } from "@/lib/correspondencia";
+import { listOficinas } from "@/services/oficinas";
 import { listAprobadores } from "@/services/aprobaciones-registros";
 
 const COLUMNAS =
-  "id, sentido, es_proyecto, estado, radicado, radicado_en, tipo, plazo_id, serie_id, remitente, remitente_tipo, remitente_documento, destinatario, destinatario_tipo, destinatario_documento, destino_oficina_id, formato, referencia, contacto, asunto, descripcion, medio, folios, anexos, oficina_id, responsable_id, responsable_nombre, vence_en, respuesta_a, ronda, paso_actual, cierre_motivo, cerrado_en, drive_file_id, archivo_sha256, creado_por, creado_por_nombre, creado_en";
+  "id, sentido, es_proyecto, estado, radicado, radicado_en, tipo, plazo_id, serie_id, remitente, remitente_tipo, remitente_documento, destinatario, destinatario_tipo, destinatario_documento, destino_oficina_id, formato, referencia, requiere_recibido, planilla_id, entregado_en, recibido_por, contacto, asunto, descripcion, medio, folios, anexos, oficina_id, responsable_id, responsable_nombre, vence_en, respuesta_a, ronda, paso_actual, cierre_motivo, cerrado_en, drive_file_id, archivo_sha256, creado_por, creado_por_nombre, creado_en";
 
 export const POR_PAGINA = 25;
 
@@ -21,6 +24,7 @@ export const VISTAS = {
   por_vencer: "Por vencer",
   vencidas: "Vencidas",
   por_radicar: "Por radicar salida",
+  por_entregar: "Por entregar",
   entrada: "Entradas",
   salida: "Salidas",
   interna: "Internas",
@@ -43,20 +47,41 @@ export async function getLimitesPlazo(): Promise<{
   return { hoy, limite: (data as string | null) ?? hoy };
 }
 
-/** Bandeja paginada (la RLS limita a lo que el usuario puede ver). */
-export async function listCorrespondencia(filtros: {
+export type FiltrosBandeja = {
   vista: Vista;
   q: string;
-  pagina: number;
-  hoy: string;
-  limite: string;
-}): Promise<{
-  filas: CorrespondenciaListado[];
-  total: number;
-  error: boolean;
-}> {
-  const supabase = await createClient();
-  const { vista, pagina, hoy, limite } = filtros;
+  /** Días de radicación, AAAA-MM-DD; vacío = sin límite. */
+  desde: string;
+  hasta: string;
+  /** Oficina asignada o destinataria; vacío = todas. */
+  oficina: string;
+};
+
+/** Lee los filtros de la URL; lo que no es válido se ignora. */
+export function leerFiltros(
+  p: Record<string, string | string[] | undefined>,
+): FiltrosBandeja {
+  const { vista, q, oficina } = p;
+  return {
+    vista: (typeof vista === "string" && Object.hasOwn(VISTAS, vista)
+      ? vista
+      : "abiertas") as Vista,
+    q: typeof q === "string" ? q.trim() : "",
+    desde: diaValido(p.desde),
+    hasta: diaValido(p.hasta),
+    oficina:
+      typeof oficina === "string" && /^[0-9a-f-]{36}$/i.test(oficina)
+        ? oficina
+        : "",
+  };
+}
+
+/** Consulta de la bandeja con sus filtros, en orden estable. */
+function consultaBandeja(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  filtros: FiltrosBandeja & { hoy: string; limite: string },
+) {
+  const { vista, hoy, limite, desde, hasta, oficina } = filtros;
   let consulta = supabase
     .from("correspondencia")
     .select(`${COLUMNAS}, oficinas(nombre)`, { count: "exact" });
@@ -67,6 +92,12 @@ export async function listCorrespondencia(filtros: {
     consulta = consulta.eq("estado", "radicada");
   } else if (vista === "por_radicar") {
     consulta = consulta.eq("estado", "aprobada");
+  } else if (vista === "por_entregar") {
+    consulta = consulta
+      .eq("requiere_recibido", true)
+      .is("entregado_en", null)
+      .not("radicado", "is", null)
+      .neq("estado", "anulada");
   } else if (vista === "vencidas") {
     consulta = consulta
       .in("estado", ["radicada", "en_tramite"])
@@ -78,6 +109,17 @@ export async function listCorrespondencia(filtros: {
       .lte("vence_en", limite);
   } else if (vista !== "todas") {
     consulta = consulta.eq("sentido", vista);
+  }
+
+  // Días en hora de Colombia (UTC-5 todo el año).
+  if (desde) consulta = consulta.gte("radicado_en", `${desde}T00:00:00-05:00`);
+  if (hasta) {
+    consulta = consulta.lte("radicado_en", `${hasta}T23:59:59.999999-05:00`);
+  }
+  if (oficina) {
+    consulta = consulta.or(
+      `oficina_id.eq.${oficina},destino_oficina_id.eq.${oficina}`,
+    );
   }
 
   const q = limpiarBusqueda(filtros.q);
@@ -100,19 +142,111 @@ export async function listCorrespondencia(filtros: {
   if (vista === "vencidas" || vista === "por_vencer") {
     consulta = consulta.order("vence_en");
   }
-  const { data, count, error } = await consulta
-    .order("creado_en", { ascending: false })
-    .range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
+  return consulta.order("creado_en", { ascending: false }).order("id");
+}
 
-  const filas = (
-    (data as unknown as
+function aListado(data: unknown): CorrespondenciaListado[] {
+  return (
+    (data as
       (Correspondencia & { oficinas: { nombre: string } | null })[] | null) ??
     []
   ).map(({ oficinas, ...c }) => ({
     ...c,
     oficina_nombre: oficinas?.nombre ?? null,
   }));
-  return { filas, total: count ?? 0, error: Boolean(error) };
+}
+
+/** Bandeja paginada (la RLS limita a lo que el usuario puede ver). */
+export async function listCorrespondencia(
+  filtros: FiltrosBandeja & { pagina: number; hoy: string; limite: string },
+): Promise<{
+  filas: CorrespondenciaListado[];
+  total: number;
+  error: boolean;
+}> {
+  const { pagina } = filtros;
+  const { data, count, error } = await consultaBandeja(
+    await createClient(),
+    filtros,
+  ).range((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA - 1);
+  return {
+    filas: aListado(data),
+    total: count ?? 0,
+    error: Boolean(error),
+  };
+}
+
+/** Todo lo que coincide con los filtros, para exportarlo. */
+export async function listCorrespondenciaCompleta(
+  filtros: FiltrosBandeja,
+): Promise<CorrespondenciaListado[]> {
+  const supabase = await createClient();
+  const limites = await getLimitesPlazo();
+  const filas: CorrespondenciaListado[] = [];
+  // PostgREST entrega máximo 1000 filas por consulta.
+  for (;;) {
+    const { data, count, error } = await consultaBandeja(supabase, {
+      ...filtros,
+      ...limites,
+    }).range(filas.length, filas.length + 999);
+    if (error) throw new Error(error.message);
+    const parte = aListado(data);
+    filas.push(...parte);
+    if (parte.length === 0 || filas.length >= (count ?? 0)) return filas;
+  }
+}
+
+const COLUMNAS_PLANILLA =
+  "id, numero, drive_file_id, archivo_sha256, cerrada_en, creado_por_nombre, creado_en";
+
+/** Últimas planillas de entrega. */
+export async function listPlanillas(): Promise<Planilla[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("correspondencia_planillas")
+    .select(COLUMNAS_PLANILLA)
+    .order("creado_en", { ascending: false })
+    .limit(100);
+  return (data as Planilla[] | null) ?? [];
+}
+
+export type FilaEntrega = Correspondencia & { dependencia: string | null };
+
+/** Comunicaciones de una planilla o, con null, las pendientes de incluir. */
+export async function listEntregas(
+  planilla: string | null,
+): Promise<FilaEntrega[]> {
+  const supabase = await createClient();
+  const base = supabase.from("correspondencia").select(COLUMNAS);
+  const [{ data }, oficinas] = await Promise.all([
+    (planilla
+      ? base.eq("planilla_id", planilla)
+      : base
+          .eq("requiere_recibido", true)
+          .is("planilla_id", null)
+          .not("radicado", "is", null)
+          .neq("estado", "anulada")
+    ).order("radicado_en"),
+    listOficinas(),
+  ]);
+  const nombres = new Map(oficinas.map((o) => [o.id, o.nombre]));
+  return ((data as unknown as Correspondencia[] | null) ?? []).map((c) => ({
+    ...c,
+    // La oficina de un proyecto es la que lo envía, no la que lo recibe.
+    dependencia: c.es_proyecto
+      ? null
+      : (nombres.get(c.destino_oficina_id ?? c.oficina_id ?? "") ?? null),
+  }));
+}
+
+export async function getPlanilla(id: string): Promise<Planilla | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("correspondencia_planillas")
+    .select(COLUMNAS_PLANILLA)
+    .eq("id", id)
+    .maybeSingle();
+  return data as Planilla | null;
 }
 
 /** Id de la comunicación con ese radicado, si el usuario puede verla. */
@@ -201,7 +335,7 @@ export async function getCorrespondencia(id: string) {
   const { data } = await supabase
     .from("correspondencia")
     .select(
-      `${COLUMNAS}, oficinas(nombre), series(codigo, nombre), correspondencia_plazos(nombre)`,
+      `${COLUMNAS}, oficinas(nombre), series(codigo, nombre), correspondencia_plazos(nombre), correspondencia_planillas(numero, drive_file_id)`,
     )
     .eq("id", id)
     .maybeSingle();
@@ -210,6 +344,10 @@ export async function getCorrespondencia(id: string) {
     oficinas: { nombre: string } | null;
     series: { codigo: string; nombre: string } | null;
     correspondencia_plazos: { nombre: string } | null;
+    correspondencia_planillas: {
+      numero: string;
+      drive_file_id: string | null;
+    } | null;
   };
 
   const vinculo = "id, radicado, asunto, estado";

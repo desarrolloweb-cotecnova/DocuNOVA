@@ -8,6 +8,9 @@ import {
   rutaSoporte,
   situacionPlazo,
   tieneEtiqueta,
+  diaValido,
+  estadoEntrega,
+  rutaPlanilla,
 } from "./correspondencia";
 
 const base = {
@@ -83,5 +86,36 @@ describe("correspondencia", () => {
 
   it("neutraliza los caracteres de filtro en la búsqueda", () => {
     expect(limpiarBusqueda('a,b).or(id.eq."1"%*')).toBe("a b .or id.eq. 1");
+  });
+});
+
+describe("entregas y filtros", () => {
+  it("resume el estado de la entrega", () => {
+    const c = {
+      requiere_recibido: true,
+      planilla_id: null,
+      entregado_en: null,
+    };
+    expect(estadoEntrega({ ...c, requiere_recibido: false })).toBeNull();
+    expect(estadoEntrega(c)).toBe("Por entregar");
+    expect(estadoEntrega({ ...c, planilla_id: "p" })).toBe("En planilla");
+    expect(
+      estadoEntrega({ ...c, planilla_id: "p", entregado_en: "2026-12-28" }),
+    ).toBe("Entregada");
+  });
+
+  it("solo acepta días que existen", () => {
+    expect(diaValido("2026-12-28")).toBe("2026-12-28");
+    expect(diaValido("2026-02-30")).toBe("");
+    expect(diaValido("28/12/2026")).toBe("");
+    expect(diaValido(undefined)).toBe("");
+  });
+
+  it("guarda la planilla en la carpeta de su año", () => {
+    expect(rutaPlanilla({ numero: "P-2026-0001" })).toEqual([
+      "Correspondencia",
+      "2026",
+      "Planillas",
+    ]);
   });
 });

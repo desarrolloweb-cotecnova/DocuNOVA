@@ -1,7 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, PenLine, Plus, Search, Settings2 } from "lucide-react";
+import {
+  ChevronRight,
+  ClipboardCheck,
+  Download,
+  PenLine,
+  Plus,
+  Search,
+  Settings2,
+} from "lucide-react";
 import { APP_NAME } from "@/lib/config";
 import { apruebaTRD, creaRegistros } from "@/lib/roles";
 import { rolDelUsuario } from "@/lib/auth/roles-server";
@@ -10,6 +18,7 @@ import {
   ESTADO_CORRESPONDENCIA_LABELS,
   SENTIDO_LABELS,
   TIPO_CORRESPONDENCIA_LABELS,
+  estadoEntrega,
   fechaDia,
   radicadoExacto,
   situacionPlazo,
@@ -22,10 +31,13 @@ import {
   getIdPorRadicado,
   getLimitesPlazo,
   getResumenCorrespondencia,
+  leerFiltros,
   listCorrespondencia,
   listCorrespondenciaPorFirmar,
+  type FiltrosBandeja,
   type Vista,
 } from "@/services/correspondencia";
+import { listOficinas } from "@/services/oficinas";
 import { CopiarRadicado } from "@/components/copiar-radicado";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,27 +48,28 @@ export const metadata: Metadata = {
   title: `Correspondencia — ${APP_NAME}`,
 };
 
-function enlace(vista: Vista, q: string, pagina = 1): string {
+function enlace(
+  filtros: Partial<FiltrosBandeja>,
+  pagina = 1,
+  ruta = "/correspondencia",
+): string {
   const p = new URLSearchParams();
-  if (vista !== "abiertas") p.set("vista", vista);
-  if (q) p.set("q", q);
+  for (const [k, v] of Object.entries(filtros)) {
+    if (v && v !== "abiertas") p.set(k, v);
+  }
   if (pagina > 1) p.set("pagina", String(pagina));
   const s = p.toString();
-  return s ? `/correspondencia?${s}` : "/correspondencia";
+  return s ? `${ruta}?${s}` : ruta;
 }
 
 export default async function CorrespondenciaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ vista?: string; q?: string; pagina?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const vista = (
-    params.vista && Object.hasOwn(VISTAS, params.vista)
-      ? params.vista
-      : "abiertas"
-  ) as Vista;
-  const q = typeof params.q === "string" ? params.q.trim() : "";
+  const filtros = leerFiltros(params);
+  const { vista, q, desde, hasta, oficina } = filtros;
   const pagina = Math.max(1, Math.floor(Number(params.pagina)) || 1);
 
   // Radicado exacto (escrito o leído del QR): abre la comunicación.
@@ -69,14 +82,21 @@ export default async function CorrespondenciaPage({
   await supabase.rpc("avisar_vencimientos_correspondencia");
 
   const limites = await getLimitesPlazo();
-  const [rol, ventanilla, resumen, porFirmar, { filas, total, error }] =
-    await Promise.all([
-      rolDelUsuario(),
-      esVentanilla(),
-      getResumenCorrespondencia(limites),
-      listCorrespondenciaPorFirmar(),
-      listCorrespondencia({ vista, q, pagina, ...limites }),
-    ]);
+  const [
+    rol,
+    ventanilla,
+    resumen,
+    porFirmar,
+    oficinas,
+    { filas, total, error },
+  ] = await Promise.all([
+    rolDelUsuario(),
+    esVentanilla(),
+    getResumenCorrespondencia(limites),
+    listCorrespondenciaPorFirmar(),
+    listOficinas(),
+    listCorrespondencia({ ...filtros, pagina, ...limites }),
+  ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
 
   const contadores: { vista: Vista; valor: number; alerta?: boolean }[] = [
@@ -100,6 +120,12 @@ export default async function CorrespondenciaPage({
             <Button asChild size="sm" variant="outline">
               <Link href="/correspondencia/nueva?sentido=interna">
                 Radicar interna
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/correspondencia/planillas">
+                <ClipboardCheck className="size-4" />
+                Entregas
               </Link>
             </Button>
           </>
@@ -159,7 +185,7 @@ export default async function CorrespondenciaPage({
         {contadores.map((k) => (
           <Link
             key={k.vista}
-            href={enlace(k.vista, "")}
+            href={enlace({ vista: k.vista })}
             className={cn(
               "rounded-lg border bg-card p-4 transition-colors hover:bg-accent",
               vista === k.vista && "border-primary",
@@ -208,16 +234,71 @@ export default async function CorrespondenciaPage({
           <Search className="size-4" />
           Buscar
         </Button>
+        <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <label className="flex items-center gap-2">
+            Radicada desde
+            <Input
+              key={`d-${desde}`}
+              name="desde"
+              type="date"
+              defaultValue={desde}
+              className="w-auto"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            hasta
+            <Input
+              key={`h-${hasta}`}
+              name="hasta"
+              type="date"
+              defaultValue={hasta}
+              className="w-auto"
+            />
+          </label>
+          <select
+            key={`o-${oficina}`}
+            name="oficina"
+            aria-label="Oficina"
+            defaultValue={oficina}
+            className="h-9 max-w-full rounded-md border border-input bg-background px-2 sm:max-w-64"
+          >
+            <option value="">Todas las oficinas</option>
+            {oficinas.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.codigo} · {o.nombre}
+              </option>
+            ))}
+          </select>
+          {(q || desde || hasta || oficina) && (
+            <Link
+              href={enlace({ vista })}
+              className="text-primary hover:underline"
+            >
+              Quitar filtros
+            </Link>
+          )}
+          {total > 0 && (
+            <Button asChild size="sm" variant="outline" className="sm:ml-auto">
+              <a
+                href={enlace(filtros, 1, "/correspondencia/exportar")}
+                download
+              >
+                <Download className="size-4" />
+                Exportar a Excel ({total})
+              </a>
+            </Button>
+          )}
+        </div>
       </form>
 
       {error ? (
         <p className="text-sm text-destructive">
-          No se pudo cargar la correspondencia. Verifica que la migración 0021
+          No se pudo cargar la correspondencia. Verifica que la migración 0022
           esté aplicada en Supabase.
         </p>
       ) : filas.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {q
+          {q || desde || hasta || oficina
             ? "Ninguna comunicación coincide con la búsqueda."
             : "No hay comunicaciones en esta vista."}
         </p>
@@ -290,6 +371,11 @@ export default async function CorrespondenciaPage({
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       {ESTADO_CORRESPONDENCIA_LABELS[c.estado]}
+                      {c.estado !== "anulada" && c.radicado && (
+                        <span className="block text-xs text-muted-foreground">
+                          {estadoEntrega(c)}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -306,7 +392,7 @@ export default async function CorrespondenciaPage({
         >
           {pagina > 1 ? (
             <Link
-              href={enlace(vista, q, pagina - 1)}
+              href={enlace(filtros, pagina - 1)}
               className="text-primary hover:underline"
             >
               Anterior
@@ -319,7 +405,7 @@ export default async function CorrespondenciaPage({
           </span>
           {pagina < paginas ? (
             <Link
-              href={enlace(vista, q, pagina + 1)}
+              href={enlace(filtros, pagina + 1)}
               className="text-primary hover:underline"
             >
               Siguiente

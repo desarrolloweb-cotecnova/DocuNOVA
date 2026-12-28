@@ -48,6 +48,21 @@ export function construirLibroDatos(
   return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
 }
 
+/** Genera un libro .xlsx de una sola hoja con las filas dadas. */
+export function construirListado(
+  hoja: string,
+  columnas: string[],
+  filas: Record<string, string | number | null>[],
+): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(filas, { header: columnas }),
+    hoja,
+  );
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+}
+
 /** Genera el libro .xlsx de una plantilla solo con la fila de ejemplo. */
 export function construirLibro(plantilla: Plantilla): ArrayBuffer {
   return construirLibroDatos(plantilla, []);

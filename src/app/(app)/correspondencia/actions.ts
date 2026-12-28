@@ -18,12 +18,14 @@ import {
 import { MAX_BYTES_REGISTRO, archivoPermitido } from "@/lib/formularios";
 import {
   nombreSoporte,
+  rutaPlanilla,
   rutaSoporte,
   type Correspondencia,
   type Participante,
 } from "@/lib/correspondencia";
 import {
   buscarParticipantesPorNombre,
+  getPlanilla,
   listVentanillaIds,
 } from "@/services/correspondencia";
 
@@ -53,7 +55,9 @@ function fallo(error: {
   if (error.code === "23505") {
     return { ok: false, mensaje: "Ya existe un dato igual registrado." };
   }
-  if (["23514", "23502", "22P02"].includes(error.code ?? "")) {
+  if (
+    ["23514", "23502", "22P02", "22007", "22008"].includes(error.code ?? "")
+  ) {
     return {
       ok: false,
       mensaje: "Revisa los campos: falta un dato obligatorio o no es válido.",
@@ -115,7 +119,13 @@ export async function radicar(
 ): Promise<ResultadoCorrespondencia> {
   const { supabase } = await requireAuth();
   const { data, error } = await supabase.rpc("radicar_correspondencia", {
-    p: campos(formData, ["sentido", "tipo", "plazo_id", ...CAMPOS_RECIBIDA]),
+    p: campos(formData, [
+      "sentido",
+      "tipo",
+      "plazo_id",
+      "requiere_recibido",
+      ...CAMPOS_RECIBIDA,
+    ]),
   });
   if (error) return fallo(error);
   const { id, radicado } = data as { id: string; radicado: string };
@@ -249,6 +259,7 @@ export async function guardarProyecto(
         "folios",
         "anexos",
         "serie_id",
+        "requiere_recibido",
       ]),
     },
   );
@@ -257,12 +268,14 @@ export async function guardarProyecto(
   return { ok: true, mensaje: "Proyecto guardado.", id: data as string };
 }
 
-/** Autoriza la carga del PDF y abre la sesión de subida en Drive (CA-3). */
-export async function prepararSoporte(
-  id: string,
-  archivo: { nombre: string; tipo: string; tamano: number },
-): Promise<{ ok: true; uploadUrl: string } | { ok: false; mensaje: string }> {
-  const { supabase } = await requireAuth();
+type ArchivoElegido = { nombre: string; tipo: string; tamano: number };
+type Carga = { ok: true; uploadUrl: string } | { ok: false; mensaje: string };
+
+/** Valida el PDF elegido y abre la sesión de subida en Drive. */
+async function abrirCarga(
+  archivo: ArchivoElegido,
+  destino: { nombre: string; ruta: string[]; descripcion: string },
+): Promise<Carga> {
   if (!driveConfigurado()) {
     return {
       ok: false,
@@ -276,23 +289,16 @@ export async function prepararSoporte(
   if (!archivo.tamano || archivo.tamano > MAX_BYTES_REGISTRO) {
     return { ok: false, mensaje: "El archivo está vacío o supera 25 MB." };
   }
-  const c = await leer(supabase, id);
-  const { data: puede } = c?.es_proyecto
-    ? await supabase.rpc("puede_gestionar_correspondencia", { p_id: id })
-    : await supabase.rpc("es_ventanilla");
-  if (!c || puede !== true) {
-    return { ok: false, mensaje: "No tienes permiso para adjuntar." };
-  }
   try {
     const cabeceras = await headers();
     const uploadUrl = await iniciarCargaReanudable({
-      nombre: nombreSoporte(c),
+      nombre: destino.nombre,
       mimeType: "application/pdf",
-      descripcion: c.asunto,
+      descripcion: destino.descripcion,
       origen:
         cabeceras.get("origin") ??
         `https://${cabeceras.get("host") ?? "localhost"}`,
-      carpetaId: await asegurarRutaCarpetas(rutaSoporte(c)),
+      carpetaId: await asegurarRutaCarpetas(destino.ruta),
     });
     return { ok: true, uploadUrl };
   } catch (e) {
@@ -304,21 +310,23 @@ export async function prepararSoporte(
 }
 
 /** Vincula el PDF ya subido, tras comprobar que es el que se autorizó. */
-export async function registrarSoporte(
+async function vincularCarga(
+  supabase: Supabase,
   id: string,
   driveFileId: string,
+  destino: { nombre: string; ruta: string[] },
+  funcion:
+    "adjuntar_soporte_correspondencia" | "adjuntar_planilla_correspondencia",
+  mensaje: string,
 ): Promise<ResultadoCorrespondencia> {
-  const { supabase } = await requireAuth();
-  const c = await leer(supabase, id);
-  if (!c) return { ok: false, mensaje: "La comunicación no existe." };
   try {
     const [archivo, carpeta] = await Promise.all([
       obtenerArchivo(driveFileId),
-      asegurarRutaCarpetas(rutaSoporte(c)),
+      asegurarRutaCarpetas(destino.ruta),
     ]);
     if (
       !archivo?.parents.includes(carpeta) ||
-      archivo.name !== nombreSoporte(c)
+      archivo.name !== destino.nombre
     ) {
       return {
         ok: false,
@@ -331,7 +339,7 @@ export async function registrarSoporte(
     ) {
       return { ok: false, mensaje: "El archivo no cumple las condiciones." };
     }
-    const { error } = await supabase.rpc("adjuntar_soporte_correspondencia", {
+    const { error } = await supabase.rpc(funcion, {
       p_id: id,
       p_file_id: archivo.id,
       p_enlace: archivo.webViewLink,
@@ -346,7 +354,136 @@ export async function registrarSoporte(
     };
   }
   refrescar();
-  return { ok: true, mensaje: "Soporte adjuntado." };
+  return { ok: true, mensaje };
+}
+
+/** Autoriza la carga del PDF de una comunicación (CA-3). */
+export async function prepararSoporte(
+  id: string,
+  archivo: ArchivoElegido,
+): Promise<Carga> {
+  const { supabase } = await requireAuth();
+  const c = await leer(supabase, id);
+  const { data: puede } = c?.es_proyecto
+    ? await supabase.rpc("puede_gestionar_correspondencia", { p_id: id })
+    : await supabase.rpc("es_ventanilla");
+  if (!c || puede !== true) {
+    return { ok: false, mensaje: "No tienes permiso para adjuntar." };
+  }
+  return abrirCarga(archivo, {
+    nombre: nombreSoporte(c),
+    ruta: rutaSoporte(c),
+    descripcion: c.asunto,
+  });
+}
+
+export async function registrarSoporte(
+  id: string,
+  driveFileId: string,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const c = await leer(supabase, id);
+  if (!c) return { ok: false, mensaje: "La comunicación no existe." };
+  return vincularCarga(
+    supabase,
+    id,
+    driveFileId,
+    { nombre: nombreSoporte(c), ruta: rutaSoporte(c) },
+    "adjuntar_soporte_correspondencia",
+    "Soporte adjuntado.",
+  );
+}
+
+/** Spec 010, etapa 3: marca o desmarca «requiere firma de recibido». */
+export async function marcarRecibido(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { error } = await supabase.rpc("marcar_recibido_correspondencia", {
+    p_id: str(formData.get("id")),
+    p_requiere: str(formData.get("requiere")) === "si",
+  });
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Guardado." };
+}
+
+export async function crearPlanilla(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { data, error } = await supabase.rpc("crear_planilla_correspondencia", {
+    p_ids: formData.getAll("ids").map(str),
+  });
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Planilla generada.", id: data as string };
+}
+
+/** Resultado de cada entrega; lo que sigue pendiente no se envía. */
+export async function registrarEntregas(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const entregas = formData
+    .getAll("ids")
+    .map(str)
+    .map((id) => ({
+      id,
+      resultado: str(formData.get(`resultado_${id}`)),
+      fecha: str(formData.get(`fecha_${id}`)) || null,
+      recibido_por: str(formData.get(`recibido_${id}`)),
+    }))
+    .filter((e) => e.resultado);
+  const { error } = await supabase.rpc("registrar_entregas_correspondencia", {
+    p_planilla: str(formData.get("id")),
+    p: entregas,
+  });
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Entregas registradas." };
+}
+
+const destinoPlanilla = (p: { numero: string }) => ({
+  nombre: `${p.numero}.pdf`,
+  ruta: rutaPlanilla(p),
+  descripcion: `Correspondencia entregada ${p.numero}`,
+});
+
+/** Autoriza la carga de la planilla firmada. */
+export async function prepararPlanilla(
+  id: string,
+  archivo: ArchivoElegido,
+): Promise<Carga> {
+  const { supabase } = await requireAuth();
+  const [p, { data: puede }] = await Promise.all([
+    getPlanilla(id),
+    supabase.rpc("es_ventanilla"),
+  ]);
+  if (!p || p.cerrada_en || puede !== true) {
+    return { ok: false, mensaje: "No se puede adjuntar a esta planilla." };
+  }
+  return abrirCarga(archivo, destinoPlanilla(p));
+}
+
+export async function registrarPlanilla(
+  id: string,
+  driveFileId: string,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const p = await getPlanilla(id);
+  if (!p) return { ok: false, mensaje: "La planilla no existe." };
+  return vincularCarga(
+    supabase,
+    id,
+    driveFileId,
+    destinoPlanilla(p),
+    "adjuntar_planilla_correspondencia",
+    "Planilla cerrada.",
+  );
 }
 
 /** CA-6: envía el proyecto a los aprobadores, en orden. */

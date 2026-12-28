@@ -13,6 +13,7 @@ import {
   SENTIDO_LABELS,
   TIPO_CORRESPONDENCIA_LABELS,
   TIPO_PARTICIPANTE_LABELS,
+  estadoEntrega,
   fechaDia,
   llevaEstampado,
   situacionPlazo,
@@ -62,6 +63,7 @@ import {
   decidirCorrespondencia,
   enviarCorrespondencia,
   guardarProyecto,
+  marcarRecibido,
   radicarSalida,
   repartir,
 } from "../actions";
@@ -452,6 +454,61 @@ export default async function ComunicacionPage({
           )}
         </Seccion>
       )}
+
+      {c.radicado &&
+        c.estado !== "anulada" &&
+        (ventanilla || c.requiere_recibido) && (
+          <Seccion titulo="Entrega">
+            <p className="text-sm">
+              {estadoEntrega(c) ?? "No requiere firma de recibido"}
+              {c.entregado_en &&
+                ` el ${fechaDia(c.entregado_en)} · Recibió ${c.recibido_por}`}
+              {c.correspondencia_planillas &&
+                ` · Planilla ${c.correspondencia_planillas.numero}`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {c.correspondencia_planillas?.drive_file_id && (
+                <Button asChild size="sm" variant="outline">
+                  <a
+                    href={`/correspondencia/planillas/${c.planilla_id}/soporte`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <FileText className="size-4" />
+                    Ver la planilla firmada
+                  </a>
+                </Button>
+              )}
+              {ventanilla && c.requiere_recibido && (
+                <Button asChild size="sm" variant="outline">
+                  <Link
+                    href={`/correspondencia/planillas${c.planilla_id ? `/${c.planilla_id}` : ""}`}
+                  >
+                    {c.planilla_id ? "Abrir la planilla" : "Ir a entregas"}
+                  </Link>
+                </Button>
+              )}
+            </div>
+            {ventanilla && !c.planilla_id && (
+              <FormAccion
+                accion={marcarRecibido}
+                boton={
+                  c.requiere_recibido
+                    ? "Quitar la firma de recibido"
+                    : "Requerir firma de recibido"
+                }
+                variante="outline"
+              >
+                {idOculto}
+                <input
+                  type="hidden"
+                  name="requiere"
+                  value={c.requiere_recibido ? "no" : "si"}
+                />
+              </FormAccion>
+            )}
+          </Seccion>
+        )}
 
       {puedeCorregir && (
         <Desplegable titulo="Corregir los datos de la radicación">

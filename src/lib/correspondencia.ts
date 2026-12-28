@@ -104,6 +104,10 @@ export type Correspondencia = {
   destino_oficina_id: string | null;
   formato: FormatoCorrespondencia | null;
   referencia: string | null;
+  requiere_recibido: boolean;
+  planilla_id: string | null;
+  entregado_en: string | null;
+  recibido_por: string | null;
   contacto: string | null;
   asunto: string;
   descripcion: string | null;
@@ -158,6 +162,12 @@ export const ACCION_LABELS: Record<string, string> = {
   radicada: "Radicada",
   clasificada: "Clasificada",
   corregida: "Corregida",
+  recibido_requerido: "Requiere firma de recibido",
+  recibido_no_requerido: "Ya no requiere firma de recibido",
+  en_planilla: "Incluida en planilla de entrega",
+  entregada: "Entregada",
+  no_entregada: "No entregada",
+  planilla_adjuntada: "Planilla firmada adjuntada",
   repartida: "Repartida",
   reasignada: "Reasignada",
   cerrada: "Cerrada",
@@ -208,6 +218,41 @@ export function rutaSoporte(c: DatosSoporte): string[] {
     anio,
     c.radicado ? SENTIDO_LABELS[c.sentido] : "Proyectos",
   ];
+}
+
+/** Planilla «Correspondencia entregada» (spec 010, etapa 3). */
+export type Planilla = {
+  id: string;
+  numero: string;
+  drive_file_id: string | null;
+  archivo_sha256: string | null;
+  cerrada_en: string | null;
+  creado_por_nombre: string;
+  creado_en: string;
+};
+
+/** Carpeta en Drive de las planillas firmadas: `Correspondencia / Año / Planillas`. */
+export function rutaPlanilla(p: Pick<Planilla, "numero">): string[] {
+  return ["Correspondencia", p.numero.slice(2, 6), "Planillas"];
+}
+
+/** Estado de la entrega, o null si no requiere firma de recibido. */
+export function estadoEntrega(
+  c: Pick<
+    Correspondencia,
+    "requiere_recibido" | "planilla_id" | "entregado_en"
+  >,
+): string | null {
+  if (!c.requiere_recibido) return null;
+  if (c.entregado_en) return "Entregada";
+  return c.planilla_id ? "En planilla" : "Por entregar";
+}
+
+/** Fecha AAAA-MM-DD válida, o cadena vacía. */
+export function diaValido(v: unknown): string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return "";
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v) ? v : "";
 }
 
 /** Solo las entradas llevan etiqueta impresa (spec 010). */

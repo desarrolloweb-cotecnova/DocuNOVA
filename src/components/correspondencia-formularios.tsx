@@ -46,6 +46,7 @@ export function FormAccion({
   confirmar,
   abrir,
   limpiar,
+  ruta = "/correspondencia",
   children,
 }: {
   accion: (
@@ -57,6 +58,8 @@ export function FormAccion({
   confirmar?: string;
   abrir?: boolean;
   limpiar?: boolean;
+  /** Con `abrir`, dónde vive lo creado. */
+  ruta?: string;
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -76,7 +79,7 @@ export function FormAccion({
           setEstado(r);
           if (!r.ok) return;
           if (limpiar) form.reset();
-          if (abrir && r.id) router.push(`/correspondencia/${r.id}`);
+          if (abrir && r.id) router.push(`${ruta}/${r.id}`);
           else router.refresh();
         });
       }}
@@ -98,14 +101,24 @@ function archivoElegido(form: HTMLFormElement): File | null {
   return campo?.files?.[0] ?? null;
 }
 
-/** Sube el PDF a Drive y lo vincula a la comunicación. */
+type AccionesCarga = {
+  preparar: typeof prepararSoporte;
+  registrar: typeof registrarSoporte;
+};
+const CARGA_SOPORTE: AccionesCarga = {
+  preparar: prepararSoporte,
+  registrar: registrarSoporte,
+};
+
+/** Sube el PDF a Drive y lo vincula a la comunicación o a la planilla. */
 async function subirSoporte(
   id: string,
   archivo: File,
   onProgreso: (pct: number) => void,
+  { preparar, registrar }: AccionesCarga = CARGA_SOPORTE,
 ): Promise<ResultadoCorrespondencia> {
   try {
-    const destino = await prepararSoporte(id, {
+    const destino = await preparar(id, {
       nombre: archivo.name,
       tipo: archivo.type,
       tamano: archivo.size,
@@ -118,7 +131,7 @@ async function subirSoporte(
         mensaje: "Drive no devolvió el identificador del archivo.",
       };
     }
-    return await registrarSoporte(id, fileId);
+    return await registrar(id, fileId);
   } catch (e) {
     return {
       ok: false,
@@ -129,10 +142,16 @@ async function subirSoporte(
 
 export function AdjuntarSoporte({
   id,
-  reemplaza,
+  reemplaza = false,
+  etiqueta = reemplaza ? "Reemplazar el PDF" : "Adjuntar el PDF",
+  nota = reemplaza ? "" : "Se guarda en Drive con el número de radicado.",
+  carga,
 }: {
   id: string;
-  reemplaza: boolean;
+  reemplaza?: boolean;
+  etiqueta?: string;
+  nota?: string;
+  carga?: AccionesCarga;
 }) {
   const router = useRouter();
   const [estado, setEstado] = useState(INICIAL);
@@ -148,7 +167,7 @@ export function AdjuntarSoporte({
         if (!archivo) return;
         setEstado(INICIAL);
         setProgreso(0);
-        const r = await subirSoporte(id, archivo, setProgreso);
+        const r = await subirSoporte(id, archivo, setProgreso, carga);
         setProgreso(null);
         setEstado(r);
         if (r.ok) {
@@ -157,9 +176,7 @@ export function AdjuntarSoporte({
         }
       }}
     >
-      <Label htmlFor="archivo">
-        {reemplaza ? "Reemplazar el PDF" : "Adjuntar el PDF"}
-      </Label>
+      <Label htmlFor="archivo">{etiqueta}</Label>
       <div className="flex flex-wrap items-center gap-2">
         <Input
           id="archivo"
@@ -175,8 +192,7 @@ export function AdjuntarSoporte({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Solo PDF, máximo 25 MB.
-        {reemplaza ? "" : " Se guarda en Drive con el número de radicado."}
+        Solo PDF, máximo 25 MB. {nota}
       </p>
       <Mensaje estado={estado} />
     </form>

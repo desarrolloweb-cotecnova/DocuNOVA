@@ -161,6 +161,51 @@ select pg_temp.afirma((select estado from public.correspondencia, t where id = (
 select pg_temp.afirma((select count(*) from public.correspondencia_firmas, t where correspondencia_id = s and hash_sha256 = repeat('d', 64)) = 2, 'dos firmas con el hash del PDF');
 select pg_temp.falla($$select public.anular_correspondencia(s, 'x') from t$$, 'ya no se puede anular');
 select pg_temp.falla($$delete from public.correspondencia_bitacora$$, 'permission denied');
+
+-- Planilla de entrega y recibido (spec 010, etapa 3)
+create temp table q as select
+  (public.radicar_correspondencia('{"sentido":"interna","tipo":"memorando","medio":"ventanilla","remitente":"A","destinatario":"B","asunto":"C","requiere_recibido":"on"}') ->> 'id')::uuid as a,
+  (public.radicar_correspondencia('{"sentido":"entrada","tipo":"carta","medio":"ventanilla","remitente":"A","destinatario":"B","asunto":"C","requiere_recibido":""}') ->> 'id')::uuid as b,
+  null::uuid as pl;
+select pg_temp.afirma((select requiere_recibido from public.correspondencia, q where id = a)
+  and not (select requiere_recibido from public.correspondencia, q where id = b), 'marca de recibido al radicar');
+select pg_temp.falla($$select public.crear_planilla_correspondencia(array[a, b]) from q$$, 'ya no está pendiente');
+select pg_temp.falla($$select public.crear_planilla_correspondencia('{}')$$, 'al menos una');
+select public.marcar_recibido_correspondencia(b, true) from q;
+update q set pl = public.crear_planilla_correspondencia(array[a, b, a]);
+select pg_temp.afirma((select numero from public.correspondencia_planillas, q where id = pl) ~ '^P-\d{4}-0001$', 'número de planilla');
+select pg_temp.falla($$select public.crear_planilla_correspondencia(array[a]) from q$$, 'ya no está pendiente');
+select pg_temp.falla($$select public.marcar_recibido_correspondencia(a, false) from q$$, 'ya está en una planilla');
+select pg_temp.falla($$select public.adjuntar_planilla_correspondencia(pl, 'pl-f1', null, 'P.pdf', repeat('e', 64)) from q$$, 'todas las entregas');
+select pg_temp.falla($$select public.registrar_entregas_correspondencia(pl, '[]') from q$$, 'al menos una');
+select pg_temp.falla($$select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', a, 'resultado', 'entregada', 'fecha', public.hoy_colombia() + 1, 'recibido_por', 'Eva'))) from q$$, 'entre su radicación y hoy');
+select pg_temp.falla($$select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', a, 'resultado', 'entregada', 'fecha', public.hoy_colombia(), 'recibido_por', ' '))) from q$$, 'quién recibió');
+select pg_temp.falla($$select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', (select id from k), 'resultado', 'no_entregada'))) from q$$, 'no está en esta planilla');
+select public.registrar_entregas_correspondencia(pl, jsonb_build_array(
+  jsonb_build_object('id', a, 'resultado', 'entregada', 'fecha', public.hoy_colombia(), 'recibido_por', ' Eva '),
+  jsonb_build_object('id', b, 'resultado', 'no_entregada'))) from q;
+select pg_temp.afirma((select recibido_por = 'Eva' and entregado_en = public.hoy_colombia() from public.correspondencia, q where id = a), 'entrega registrada');
+select pg_temp.afirma((select planilla_id is null and requiere_recibido from public.correspondencia, q where id = b), 'lo no entregado vuelve a pendientes');
+-- Solo la ventanilla actúa; quien no ve la comunicación no ve la planilla.
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.afirma((select count(*) from public.correspondencia_planillas) = 0, 'el ajeno no ve la planilla');
+select pg_temp.falla($$select public.crear_planilla_correspondencia(array[b]) from q$$, 'Solo la ventanilla');
+select pg_temp.falla($$select public.registrar_entregas_correspondencia(pl, '[]') from q$$, 'Solo la ventanilla');
+select pg_temp.falla($$select public.marcar_recibido_correspondencia(b, false) from q$$, 'Solo la ventanilla');
+select pg_temp.falla($$select public.adjuntar_planilla_correspondencia(pl, 'x', null, 'x', repeat('e', 64)) from q$$, 'Solo la ventanilla');
+select pg_temp.falla($$update public.correspondencia_planillas set numero = 'x'$$, 'permission denied');
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select public.repartir_correspondencia(a, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', null) from q;
+select public.adjuntar_planilla_correspondencia(pl, 'pl-f1', null, 'P.pdf', repeat('e', 64)) from q;
+select pg_temp.falla($$select public.adjuntar_planilla_correspondencia(pl, 'pl-f2', null, 'P.pdf', repeat('f', 64)) from q$$, 'no se puede reemplazar');
+select pg_temp.falla($$select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', a, 'resultado', 'no_entregada'))) from q$$, 'cerrada');
+select pg_temp.afirma((select count(*) from public.correspondencia_bitacora, q where correspondencia_id = a
+  and accion in ('en_planilla', 'entregada', 'planilla_adjuntada')) = 3, 'traza de la entrega');
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.afirma((select count(*) from public.correspondencia_planillas) = 1, 'el responsable ve la planilla de lo suyo');
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select public.anular_correspondencia(b, 'Fin de la prueba') from q;
+
 reset role;
 -- CA-8: ni el dueño de la base puede alterar la bitácora ni las firmas.
 select pg_temp.falla($$delete from public.correspondencia_bitacora$$, 'append-only');

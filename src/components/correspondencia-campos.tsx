@@ -191,6 +191,20 @@ export function CamposContenido({ c }: { c?: Partial<Correspondencia> }) {
   );
 }
 
+function CampoRecibido({ marcado }: { marcado?: boolean }) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        name="requiere_recibido"
+        defaultChecked={marcado}
+        className="size-4 accent-primary"
+      />
+      Requiere firma de recibido
+    </label>
+  );
+}
+
 /** Datos de una entrada o interna, al radicarla y al corregirla. */
 export function CamposRecibida({
   sentido,
@@ -236,6 +250,8 @@ export function CamposRecibida({
         <CampoMedio etiqueta="Medio de recepción" valor={c?.medio} />
       </div>
       <CamposContenido c={c} />
+      {/* Después de radicar se cambia desde «Entrega». */}
+      {!c && <CampoRecibido />}
     </>
   );
 }
@@ -256,6 +272,7 @@ export function CamposProyecto({ c }: { c?: Partial<Correspondencia> }) {
         }}
       />
       <CamposContenido c={{ ...c, formato: c?.formato ?? "digital" }} />
+      <CampoRecibido marcado={c?.requiere_recibido} />
     </>
   );
 }
