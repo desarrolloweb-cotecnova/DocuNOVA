@@ -1,7 +1,8 @@
 # Spec 010 — Evolución de Correspondencia a partir de Mensajería (SICO)
 
-- **Estado:** Etapa 1 implementada en la rama `mejoras/correspondencia-mensajeria`;
-  etapas 2 a 4 propuestas
+- **Estado:** Etapas 1 y 2 implementadas en la rama
+  `mejoras/correspondencia-mensajeria`; migración 0021 aplicada el 2026-12-28;
+  etapas 3 y 4 propuestas
 - **Fecha:** 2026-12
 - **Depende de:** 008-correspondencia (se amplía, no se reemplaza)
 - **Referencia:** «Software de Ventanilla Única. Guía para la gestión de
@@ -84,8 +85,21 @@ acceso limitado a la red interna.
 
 ### Etapa 2 — Datos de participantes y formato (migración)
 
-Campos que faltan de la sección 2, autocompletar con usuarios de DocuNOVA y con
-participantes ya registrados, y corrección de una entrada con traza en bitácora.
+Migración `0021_correspondencia_participantes.sql`. Todas las columnas nuevas son
+opcionales en la base de datos (lo ya radicado no cambia); el formulario exige el
+tipo de participante y el formato.
+
+- **CA-7.** Remitente y destinatario llevan tipo de participante y documento o
+  NIT. Una entrada o interna registra además la **dependencia destinataria**.
+- **CA-8.** La dependencia destinataria propone oficina y responsable al
+  repartir, pero **no da acceso**: solo lo da el reparto.
+- **CA-9.** Toda comunicación indica formato (físico o digital) y, si la tiene,
+  la referencia propia del oficio. Se busca también por referencia y documento.
+- **CA-10.** Al escribir un nombre se proponen usuarios de DocuNOVA y
+  participantes de comunicaciones que el usuario ya puede ver (RLS).
+- **CA-11.** La ventanilla corrige lo digitado mientras la comunicación esté
+  abierta, con motivo. La bitácora guarda cada valor anterior y nuevo. El
+  radicado, la fecha y el sentido no cambian.
 
 ### Etapa 3 — Entrega y recibido (migración)
 

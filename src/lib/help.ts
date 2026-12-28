@@ -58,7 +58,7 @@ const AYUDA: { prefijo: string; contenido: AyudaContenido }[] = [
     contenido: {
       titulo: "Correspondencia",
       texto:
-        "Ventanilla única de comunicaciones oficiales. La ventanilla radica lo que llega, adjunta el PDF y lo reparte a una oficina con un responsable. El responsable proyecta la respuesta, los aprobadores la firman en orden y la ventanilla la radica como salida, lo que cierra la entrada; para enviarla usa «PDF con radicado», que lleva el número estampado. Los plazos se cuentan en días hábiles. En cada entrada puedes imprimir la etiqueta con el radicado y su código QR; al leerlo en el buscador se abre la comunicación.",
+        "Ventanilla única de comunicaciones oficiales. La ventanilla radica lo que llega (y corrige lo mal digitado, con traza), adjunta el PDF y lo reparte a una oficina con un responsable. El responsable proyecta la respuesta, los aprobadores la firman en orden y la ventanilla la radica como salida, lo que cierra la entrada; para enviarla usa «PDF con radicado», que lleva el número estampado. Los plazos se cuentan en días hábiles. En cada entrada puedes imprimir la etiqueta con el radicado y su código QR; al leerlo en el buscador se abre la comunicación.",
     },
   },
   {

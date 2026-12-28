@@ -14,12 +14,10 @@ import {
   listResponsablesIds,
 } from "@/services/correspondencia";
 import {
-  Campo,
-  CampoMedio,
   CampoSelect,
   CampoTipo,
-  CamposContenido,
   CamposProyecto,
+  CamposRecibida,
 } from "@/components/correspondencia-campos";
 import {
   FormAccion,
@@ -45,26 +43,13 @@ export default async function NuevaCorrespondenciaPage({
 
   if (sentido === "entrada" || sentido === "interna") {
     if (!ventanilla) redirect("/correspondencia");
-    const plazos = (await listPlazos()).filter((p) => p.activo);
+    const [todos, oficinas] = await Promise.all([listPlazos(), listOficinas()]);
+    const plazos = todos.filter((p) => p.activo);
     titulo = sentido === "entrada" ? "Radicar entrada" : "Radicar interna";
     contenido = (
       <FormRadicar>
         <input type="hidden" name="sentido" value={sentido} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Campo
-            nombre="remitente"
-            etiqueta={
-              sentido === "entrada" ? "Remitente" : "Remitente (dependencia)"
-            }
-            required
-          />
-          <Campo nombre="destinatario" etiqueta="Destinatario" required />
-        </div>
-        <Campo
-          nombre="contacto"
-          etiqueta="Correo, teléfono o dirección del remitente (opcional)"
-        />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <CampoTipo />
           <CampoSelect
             nombre="plazo_id"
@@ -75,9 +60,8 @@ export default async function NuevaCorrespondenciaPage({
               nombre: `${p.nombre} (${p.dias_habiles} días hábiles)`,
             }))}
           />
-          <CampoMedio etiqueta="Medio de recepción" />
         </div>
-        <CamposContenido />
+        <CamposRecibida sentido={sentido} oficinas={oficinas} />
       </FormRadicar>
     );
   } else {
@@ -93,6 +77,8 @@ export default async function NuevaCorrespondenciaPage({
           <CamposProyecto
             c={{
               destinatario: origen.c.remitente,
+              destinatario_tipo: origen.c.remitente_tipo,
+              destinatario_documento: origen.c.remitente_documento,
               contacto: origen.c.contacto,
               asunto:
                 `Respuesta a ${origen.c.radicado}: ${origen.c.asunto}`.slice(

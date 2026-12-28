@@ -201,7 +201,7 @@ export default async function CorrespondenciaPage({
           type="search"
           defaultValue={q}
           aria-label="Buscar"
-          placeholder="Radicado, asunto, remitente o destinatario"
+          placeholder="Radicado, asunto, nombre, documento o referencia"
           className="min-w-0 flex-1"
         />
         <Button type="submit" variant="outline">
@@ -212,7 +212,7 @@ export default async function CorrespondenciaPage({
 
       {error ? (
         <p className="text-sm text-destructive">
-          No se pudo cargar la correspondencia. Verifica que la migración 0020
+          No se pudo cargar la correspondencia. Verifica que la migración 0021
           esté aplicada en Supabase.
         </p>
       ) : filas.length === 0 ? (

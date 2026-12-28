@@ -1,5 +1,5 @@
 -- =============================================================================
--- DocuNOVA — Prueba del flujo de correspondencia (spec 008, migración 0020)
+-- DocuNOVA — Prueba del flujo de correspondencia (specs 008 y 010)
 -- Recorre radicación → reparto → respuesta → firma → salida y los permisos.
 -- Usa usuarios ficticios y termina en ROLLBACK: no deja datos. Ejecutar en una
 -- base de PRUEBAS con todas las migraciones aplicadas:
@@ -77,6 +77,32 @@ select pg_temp.afirma(
 select pg_temp.afirma((select vence_en from public.correspondencia, t where id = (e ->> 'id')::uuid)
   = public.sumar_dias_habiles(public.hoy_colombia(), 15), 'vencimiento');
 
+-- Participantes y corrección con traza (spec 010)
+create temp table k as select (public.radicar_correspondencia(jsonb_build_object('sentido', 'entrada', 'tipo', 'carta',
+  'medio', 'ventanilla', 'remitente', 'Anna', 'remitente_tipo', 'estudiante', 'remitente_documento', ' 123 ',
+  'destinatario', 'Rectoría', 'asunto', 'Reingreso', 'formato', 'fisico', 'referencia', '1100-1',
+  'destino_oficina_id', '00000000-0000-4000-9000-000000000002')) ->> 'id')::uuid as id;
+select pg_temp.afirma((select remitente_tipo = 'estudiante' and remitente_documento = '123' and formato = 'fisico'
+  and referencia = '1100-1' from public.correspondencia join k using (id)), 'guarda los campos nuevos');
+select pg_temp.soy('00000000-0000-4000-8000-000000000007');
+select pg_temp.afirma((select count(*) from public.correspondencia) = 0, 'la dependencia destinataria no da acceso');
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.falla($$select public.corregir_correspondencia(id, '{}', 'x') from k$$, 'Solo la ventanilla');
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+create temp table d as select '{"remitente":"Ana","remitente_tipo":"estudiante","remitente_documento":"123","destinatario":"Rectoría","asunto":"Reingreso","medio":"ventanilla","formato":"fisico","referencia":"1100-1","folios":"1"}'::jsonb
+  || '{"destino_oficina_id":"00000000-0000-4000-9000-000000000002"}' as p;
+select pg_temp.falla($$select public.corregir_correspondencia(id, p, ' ') from k, d$$, 'motivo');
+select pg_temp.falla($$select public.corregir_correspondencia(id, p || '{"remitente":""}', 'x') from k, d$$, 'check');
+create temp table antes as select radicado, radicado_en from public.correspondencia join k using (id);
+select public.corregir_correspondencia(id, p, 'Mal digitado') from k, d;
+select pg_temp.falla($$select public.corregir_correspondencia(id, p, 'x') from k, d$$, 'No hay cambios');
+select pg_temp.afirma((select detalle from public.correspondencia_bitacora b join k on b.correspondencia_id = k.id
+  where accion = 'corregida') = 'Remitente: «Anna» → «Ana». Motivo: Mal digitado', 'traza de la corrección');
+select pg_temp.afirma((select (c.radicado, c.radicado_en) = (a.radicado, a.radicado_en)
+  from public.correspondencia c join k using (id), antes a), 'el radicado no cambia');
+select public.anular_correspondencia(id, 'Fin de la prueba') from k;
+select pg_temp.falla($$select public.corregir_correspondencia(id, p, 'x') from k, d$$, 'ya no se puede corregir');
+
 -- Soporte: una sola vez
 select public.adjuntar_soporte_correspondencia((e ->> 'id')::uuid, 'prueba-f1', null, 'E.pdf', repeat('a', 64)) from t;
 select pg_temp.falla($$select public.adjuntar_soporte_correspondencia((e ->> 'id')::uuid, 'prueba-f2', null, 'E.pdf', repeat('b', 64)) from t$$, 'no se puede reemplazar');
@@ -98,7 +124,10 @@ select pg_temp.falla($$select public.cerrar_correspondencia((e ->> 'id')::uuid, 
 
 -- Respuesta (CA-6)
 select pg_temp.soy('00000000-0000-4000-8000-000000000003');
-update t set s = public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e ->> 'id', 'tipo', 'carta', 'destinatario', 'Ana', 'asunto', 'Respuesta'));
+update t set s = public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e ->> 'id', 'tipo', 'carta', 'destinatario', 'Ana', 'asunto', 'Respuesta',
+  'destinatario_tipo', 'particular', 'formato', 'digital', 'referencia', 'R-1'));
+select pg_temp.afirma((select remitente_tipo = 'administrativo' and destinatario_tipo = 'particular' and formato = 'digital'
+  and referencia = 'R-1' from public.correspondencia, t where id = s), 'campos nuevos en el proyecto');
 select pg_temp.falla($$select public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e ->> 'id', 'tipo', 'carta', 'destinatario', 'Ana', 'asunto', 'Otra')) from t$$, 'ya tiene una respuesta');
 select pg_temp.falla($$select public.cerrar_correspondencia((e ->> 'id')::uuid, 'x') from t$$, 'respuesta en curso');
 select pg_temp.falla($$select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004']::uuid[]) from t$$, 'Adjunta el PDF');

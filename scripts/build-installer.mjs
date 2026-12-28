@@ -102,6 +102,8 @@ drop function if exists
 -- Tipos (nuevos y antiguos)
 drop type if exists
   public.sentido_correspondencia,
+  public.tipo_participante,
+  public.formato_correspondencia,
   public.tipo_correspondencia,
   public.medio_correspondencia,
   public.estado_correspondencia,

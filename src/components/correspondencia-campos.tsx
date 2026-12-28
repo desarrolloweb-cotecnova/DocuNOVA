@@ -1,10 +1,13 @@
 import { Input } from "@/components/ui/input";
+import { CamposParticipante } from "@/components/correspondencia-participante";
 import {
+  FORMATO_LABELS,
   MEDIO_LABELS,
   TIPO_CORRESPONDENCIA_LABELS,
   type Correspondencia,
+  type Sentido,
 } from "@/lib/correspondencia";
-import type { Serie } from "@/lib/tipos";
+import type { Oficina, Serie } from "@/lib/tipos";
 
 const SELECT =
   "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
@@ -98,13 +101,19 @@ export function CampoTipo({ valor }: { valor?: string }) {
   );
 }
 
-export function CampoMedio({ etiqueta }: { etiqueta: string }) {
+export function CampoMedio({
+  etiqueta,
+  valor,
+}: {
+  etiqueta: string;
+  valor?: string | null;
+}) {
   return (
     <CampoSelect
       nombre="medio"
       etiqueta={etiqueta}
       opciones={opcionesDe(MEDIO_LABELS)}
-      valor="ventanilla"
+      valor={valor ?? "ventanilla"}
       obligatorio
     />
   );
@@ -131,7 +140,7 @@ export function CampoSerie({
   );
 }
 
-/** Datos comunes a toda comunicación: asunto, detalle, folios y anexos. */
+/** Datos comunes: asunto, detalle, referencia, formato, folios y anexos. */
 export function CamposContenido({ c }: { c?: Partial<Correspondencia> }) {
   return (
     <>
@@ -148,6 +157,20 @@ export function CamposContenido({ c }: { c?: Partial<Correspondencia> }) {
         defaultValue={c?.descripcion ?? ""}
       />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Campo
+          nombre="referencia"
+          etiqueta="Referencia del oficio (opcional)"
+          placeholder="Ej.: 1100-1101-013"
+          maxLength={100}
+          defaultValue={c?.referencia ?? ""}
+        />
+        <CampoSelect
+          nombre="formato"
+          etiqueta="Formato"
+          opciones={opcionesDe(FORMATO_LABELS)}
+          valor={c?.formato ?? "fisico"}
+          obligatorio
+        />
         <Campo
           nombre="folios"
           etiqueta="Número de folios"
@@ -168,25 +191,71 @@ export function CamposContenido({ c }: { c?: Partial<Correspondencia> }) {
   );
 }
 
+/** Datos de una entrada o interna, al radicarla y al corregirla. */
+export function CamposRecibida({
+  sentido,
+  oficinas,
+  c,
+}: {
+  sentido: Sentido;
+  oficinas: Oficina[];
+  c?: Partial<Correspondencia>;
+}) {
+  return (
+    <>
+      <CamposParticipante
+        rol="remitente"
+        etiquetaContacto="Correo, teléfono o dirección (opcional)"
+        inicial={{
+          nombre: c?.remitente,
+          tipo:
+            c?.remitente_tipo ??
+            (!c && sentido === "interna" ? "administrativo" : null),
+          documento: c?.remitente_documento,
+          contacto: c?.contacto,
+        }}
+      />
+      <CamposParticipante
+        rol="destinatario"
+        inicial={{
+          nombre: c?.destinatario,
+          tipo: c?.destinatario_tipo ?? (c ? null : "administrativo"),
+          documento: c?.destinatario_documento,
+        }}
+      />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <CampoSelect
+          nombre="destino_oficina_id"
+          etiqueta="Dependencia destinataria"
+          vacio="Sin definir"
+          valor={c?.destino_oficina_id}
+          opciones={oficinas
+            .filter((o) => o.activo || o.id === c?.destino_oficina_id)
+            .map((o) => ({ id: o.id, nombre: `${o.codigo} · ${o.nombre}` }))}
+        />
+        <CampoMedio etiqueta="Medio de recepción" valor={c?.medio} />
+      </div>
+      <CamposContenido c={c} />
+    </>
+  );
+}
+
 /** Campos de una salida o respuesta proyectada. */
 export function CamposProyecto({ c }: { c?: Partial<Correspondencia> }) {
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <CampoTipo valor={c?.tipo} />
-        <Campo
-          nombre="destinatario"
-          etiqueta="Destinatario"
-          required
-          defaultValue={c?.destinatario}
-        />
-      </div>
-      <Campo
-        nombre="contacto"
-        etiqueta="Correo o dirección de envío (opcional)"
-        defaultValue={c?.contacto ?? ""}
+      <CampoTipo valor={c?.tipo} />
+      <CamposParticipante
+        rol="destinatario"
+        etiquetaContacto="Correo o dirección de envío (opcional)"
+        inicial={{
+          nombre: c?.destinatario,
+          tipo: c?.destinatario_tipo,
+          documento: c?.destinatario_documento,
+          contacto: c?.contacto,
+        }}
       />
-      <CamposContenido c={c} />
+      <CamposContenido c={{ ...c, formato: c?.formato ?? "digital" }} />
     </>
   );
 }

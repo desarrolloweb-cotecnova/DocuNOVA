@@ -29,6 +29,36 @@ export const MEDIO_LABELS: Record<MedioCorrespondencia, string> = {
   formulario_web: "Formulario web",
 };
 
+export type TipoParticipante =
+  | "administrativo"
+  | "docente"
+  | "estudiante"
+  | "graduado"
+  | "grupo"
+  | "particular";
+export const TIPO_PARTICIPANTE_LABELS: Record<TipoParticipante, string> = {
+  administrativo: "Administrativo",
+  docente: "Docente",
+  estudiante: "Estudiante",
+  graduado: "Graduado",
+  grupo: "Grupo",
+  particular: "Particular o entidad",
+};
+
+/** Remitente o destinatario, como lo propone el autocompletado. */
+export type Participante = {
+  nombre: string;
+  tipo: TipoParticipante | null;
+  documento: string | null;
+  contacto: string | null;
+};
+
+export type FormatoCorrespondencia = "fisico" | "digital";
+export const FORMATO_LABELS: Record<FormatoCorrespondencia, string> = {
+  fisico: "Físico",
+  digital: "Digital",
+};
+
 export type EstadoCorrespondencia =
   | "radicada"
   | "en_tramite"
@@ -65,7 +95,15 @@ export type Correspondencia = {
   plazo_id: string | null;
   serie_id: string | null;
   remitente: string;
+  remitente_tipo: TipoParticipante | null;
+  remitente_documento: string | null;
   destinatario: string;
+  destinatario_tipo: TipoParticipante | null;
+  destinatario_documento: string | null;
+  /** Dependencia a la que viene dirigida; propone el reparto. */
+  destino_oficina_id: string | null;
+  formato: FormatoCorrespondencia | null;
+  referencia: string | null;
   contacto: string | null;
   asunto: string;
   descripcion: string | null;
@@ -119,6 +157,7 @@ export type EventoCorrespondencia = {
 export const ACCION_LABELS: Record<string, string> = {
   radicada: "Radicada",
   clasificada: "Clasificada",
+  corregida: "Corregida",
   repartida: "Repartida",
   reasignada: "Reasignada",
   cerrada: "Cerrada",

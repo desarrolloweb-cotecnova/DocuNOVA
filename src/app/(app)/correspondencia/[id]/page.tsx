@@ -8,13 +8,16 @@ import { roleLabel } from "@/lib/roles";
 import {
   ACCION_LABELS,
   ESTADO_CORRESPONDENCIA_LABELS,
+  FORMATO_LABELS,
   MEDIO_LABELS,
   SENTIDO_LABELS,
   TIPO_CORRESPONDENCIA_LABELS,
+  TIPO_PARTICIPANTE_LABELS,
   fechaDia,
   llevaEstampado,
   situacionPlazo,
   tieneEtiqueta,
+  type TipoParticipante,
 } from "@/lib/correspondencia";
 import {
   esVentanilla,
@@ -41,6 +44,7 @@ import {
   CampoTexto,
   CampoTipo,
   CamposProyecto,
+  CamposRecibida,
 } from "@/components/correspondencia-campos";
 import {
   AdjuntarSoporte,
@@ -54,6 +58,7 @@ import {
   anular,
   cerrar,
   clasificar,
+  corregir,
   decidirCorrespondencia,
   enviarCorrespondencia,
   guardarProyecto,
@@ -75,7 +80,7 @@ export default async function ComunicacionPage({
   const { id } = await params;
   const datos = UUID.test(id) ? await getCorrespondencia(id) : null;
   if (!datos) notFound();
-  const { c, pasos, firmas, bitacora, origen, respuesta } = datos;
+  const { c, pasos, firmas, bitacora, origen, respuesta, destino } = datos;
 
   const [ventanilla, gestiona, perfil, limites] = await Promise.all([
     esVentanilla(),
@@ -108,14 +113,24 @@ export default async function ComunicacionPage({
     );
 
   const [oficinas, responsables, usuarios, plazos, series] = await Promise.all([
-    puedeRepartir ? listOficinas() : [],
-    puedeRepartir ? listResponsablesIds() : {},
+    puedeRepartir || (ventanilla && abierta) ? listOficinas() : [],
+    puedeRepartir ? listResponsablesIds() : ({} as Record<string, string[]>),
     puedeRepartir || editable ? listAprobadores() : [],
     ventanilla && abierta ? listPlazos() : [],
     c.oficina_id && ((ventanilla && abierta) || editable)
       ? listSeriesPorOficina(c.oficina_id)
       : [],
   ]);
+
+  const puedeCorregir = ventanilla && abierta && !c.es_proyecto;
+  // Sin repartir se propone la dependencia a la que viene dirigida.
+  const oficinaPropuesta = c.oficina_id ?? c.destino_oficina_id ?? "";
+  const responsablePropuesto =
+    c.responsable_id ??
+    responsables[oficinaPropuesta]?.find((r) =>
+      usuarios.some((u) => u.id === r),
+    ) ??
+    "";
 
   const plazo = situacionPlazo(c, limites.hoy, limites.limite);
   const idOculto = <input type="hidden" name="id" value={c.id} />;
@@ -160,8 +175,23 @@ export default async function ComunicacionPage({
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-            <Dato etiqueta="Remitente">{c.remitente}</Dato>
-            <Dato etiqueta="Destinatario">{c.destinatario}</Dato>
+            <Dato etiqueta="Remitente">
+              {c.remitente}
+              <Identidad
+                tipo={c.remitente_tipo}
+                documento={c.remitente_documento}
+              />
+            </Dato>
+            <Dato etiqueta="Destinatario">
+              {c.destinatario}
+              <Identidad
+                tipo={c.destinatario_tipo}
+                documento={c.destinatario_documento}
+              />
+            </Dato>
+            {destino && (
+              <Dato etiqueta="Dependencia destinataria">{destino}</Dato>
+            )}
             {c.contacto && <Dato etiqueta="Contacto">{c.contacto}</Dato>}
             <Dato etiqueta="Tipo">{TIPO_CORRESPONDENCIA_LABELS[c.tipo]}</Dato>
             {c.radicado_en && (
@@ -180,6 +210,10 @@ export default async function ComunicacionPage({
               >
                 {MEDIO_LABELS[c.medio]}
               </Dato>
+            )}
+            {c.referencia && <Dato etiqueta="Referencia">{c.referencia}</Dato>}
+            {c.formato && (
+              <Dato etiqueta="Formato">{FORMATO_LABELS[c.formato]}</Dato>
             )}
             <Dato etiqueta="Folios">{c.folios}</Dato>
             {c.anexos && <Dato etiqueta="Anexos">{c.anexos}</Dato>}
@@ -347,7 +381,7 @@ export default async function ComunicacionPage({
           >
             {idOculto}
             <CamposReparto
-              key={`${c.oficina_id}-${c.responsable_id}`}
+              key={`${oficinaPropuesta}-${responsablePropuesto}`}
               oficinas={oficinas
                 .filter((o) => o.activo)
                 .map((o) => ({
@@ -356,8 +390,8 @@ export default async function ComunicacionPage({
                 }))}
               usuarios={usuarios}
               responsables={responsables}
-              oficinaInicial={c.oficina_id ?? ""}
-              responsableInicial={c.responsable_id ?? ""}
+              oficinaInicial={oficinaPropuesta}
+              responsableInicial={responsablePropuesto}
             />
             <Campo
               nombre="motivo"
@@ -417,6 +451,28 @@ export default async function ComunicacionPage({
             </Desplegable>
           )}
         </Seccion>
+      )}
+
+      {puedeCorregir && (
+        <Desplegable titulo="Corregir los datos de la radicación">
+          <FormAccion
+            accion={corregir}
+            boton="Guardar corrección"
+            variante="outline"
+          >
+            {idOculto}
+            <CamposRecibida sentido={c.sentido} oficinas={oficinas} c={c} />
+            <Campo
+              nombre="motivo"
+              etiqueta="Motivo de la corrección"
+              required
+            />
+            <p className="text-xs text-muted-foreground">
+              El radicado y la fecha no cambian. Si corriges folios, anexos o
+              destinatario de una entrada, imprime de nuevo la etiqueta.
+            </p>
+          </FormAccion>
+        </Desplegable>
       )}
 
       {pasos.length > 0 && (
@@ -513,6 +569,23 @@ function Dato({
       <dt className="text-xs text-muted-foreground">{etiqueta}</dt>
       <dd className="break-words">{children}</dd>
     </div>
+  );
+}
+
+function Identidad({
+  tipo,
+  documento,
+}: {
+  tipo: TipoParticipante | null;
+  documento: string | null;
+}) {
+  if (!tipo && !documento) return null;
+  return (
+    <span className="block text-xs text-muted-foreground">
+      {[tipo && TIPO_PARTICIPANTE_LABELS[tipo], documento]
+        .filter(Boolean)
+        .join(" · ")}
+    </span>
   );
 }
 

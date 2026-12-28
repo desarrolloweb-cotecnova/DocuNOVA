@@ -5,11 +5,13 @@ import {
   type Correspondencia,
   type EventoCorrespondencia,
   type FirmaCorrespondencia,
+  type Participante,
   type PasoCorrespondencia,
 } from "@/lib/correspondencia";
+import { listAprobadores } from "@/services/aprobaciones-registros";
 
 const COLUMNAS =
-  "id, sentido, es_proyecto, estado, radicado, radicado_en, tipo, plazo_id, serie_id, remitente, destinatario, contacto, asunto, descripcion, medio, folios, anexos, oficina_id, responsable_id, responsable_nombre, vence_en, respuesta_a, ronda, paso_actual, cierre_motivo, cerrado_en, drive_file_id, archivo_sha256, creado_por, creado_por_nombre, creado_en";
+  "id, sentido, es_proyecto, estado, radicado, radicado_en, tipo, plazo_id, serie_id, remitente, remitente_tipo, remitente_documento, destinatario, destinatario_tipo, destinatario_documento, destino_oficina_id, formato, referencia, contacto, asunto, descripcion, medio, folios, anexos, oficina_id, responsable_id, responsable_nombre, vence_en, respuesta_a, ronda, paso_actual, cierre_motivo, cerrado_en, drive_file_id, archivo_sha256, creado_por, creado_por_nombre, creado_en";
 
 export const POR_PAGINA = 25;
 
@@ -81,7 +83,15 @@ export async function listCorrespondencia(filtros: {
   const q = limpiarBusqueda(filtros.q);
   if (q) {
     consulta = consulta.or(
-      ["radicado", "asunto", "remitente", "destinatario"]
+      [
+        "radicado",
+        "asunto",
+        "remitente",
+        "destinatario",
+        "referencia",
+        "remitente_documento",
+        "destinatario_documento",
+      ]
         .map((c) => `${c}.ilike.%${q}%`)
         .join(","),
     );
@@ -203,38 +213,46 @@ export async function getCorrespondencia(id: string) {
   };
 
   const vinculo = "id, radicado, asunto, estado";
-  const [pasos, firmas, bitacora, origen, respuesta] = await Promise.all([
-    supabase
-      .from("correspondencia_pasos")
-      .select(
-        "id, ronda, orden, aprobador_id, aprobador_nombre, estado, comentario, decidido_en",
-      )
-      .eq("correspondencia_id", id)
-      .order("ronda", { ascending: false })
-      .order("orden"),
-    supabase
-      .from("correspondencia_firmas")
-      .select("paso_id, firmante_nombre, rol, hash_sha256, ip, firmado_en")
-      .eq("correspondencia_id", id),
-    supabase
-      .from("correspondencia_bitacora")
-      .select("id, actor_nombre, accion, detalle, creado_en")
-      .eq("correspondencia_id", id)
-      .order("id", { ascending: false }),
-    c.respuesta_a
-      ? supabase
-          .from("correspondencia")
-          .select(vinculo)
-          .eq("id", c.respuesta_a)
-          .maybeSingle()
-      : null,
-    supabase
-      .from("correspondencia")
-      .select(vinculo)
-      .eq("respuesta_a", id)
-      .neq("estado", "anulada")
-      .maybeSingle(),
-  ]);
+  const [pasos, firmas, bitacora, origen, respuesta, destino] =
+    await Promise.all([
+      supabase
+        .from("correspondencia_pasos")
+        .select(
+          "id, ronda, orden, aprobador_id, aprobador_nombre, estado, comentario, decidido_en",
+        )
+        .eq("correspondencia_id", id)
+        .order("ronda", { ascending: false })
+        .order("orden"),
+      supabase
+        .from("correspondencia_firmas")
+        .select("paso_id, firmante_nombre, rol, hash_sha256, ip, firmado_en")
+        .eq("correspondencia_id", id),
+      supabase
+        .from("correspondencia_bitacora")
+        .select("id, actor_nombre, accion, detalle, creado_en")
+        .eq("correspondencia_id", id)
+        .order("id", { ascending: false }),
+      c.respuesta_a
+        ? supabase
+            .from("correspondencia")
+            .select(vinculo)
+            .eq("id", c.respuesta_a)
+            .maybeSingle()
+        : null,
+      supabase
+        .from("correspondencia")
+        .select(vinculo)
+        .eq("respuesta_a", id)
+        .neq("estado", "anulada")
+        .maybeSingle(),
+      c.destino_oficina_id
+        ? supabase
+            .from("oficinas")
+            .select("nombre")
+            .eq("id", c.destino_oficina_id)
+            .maybeSingle()
+        : null,
+    ]);
 
   return {
     c,
@@ -243,7 +261,60 @@ export async function getCorrespondencia(id: string) {
     bitacora: (bitacora.data as EventoCorrespondencia[] | null) ?? [],
     origen: (origen?.data as Vinculada | null | undefined) ?? null,
     respuesta: (respuesta.data as Vinculada | null) ?? null,
+    destino: (destino?.data?.nombre as string | undefined) ?? null,
   };
+}
+
+/**
+ * Participantes cuyo nombre contiene `q`: usuarios de DocuNOVA y los de las
+ * comunicaciones que el usuario puede ver (RLS), lo más reciente primero.
+ */
+export async function buscarParticipantesPorNombre(
+  q: string,
+): Promise<Participante[]> {
+  const texto = limpiarBusqueda(q);
+  if (texto.length < 3) return [];
+  const supabase = await createClient();
+  const buscar = (rol: "remitente" | "destinatario") =>
+    supabase
+      .from("correspondencia")
+      .select(
+        `es_proyecto, contacto, nombre:${rol}, tipo:${rol}_tipo, documento:${rol}_documento`,
+      )
+      .ilike(rol, `%${texto}%`)
+      .neq("estado", "anulada")
+      .order("creado_en", { ascending: false })
+      .limit(20);
+  const [usuarios, remitentes, destinatarios] = await Promise.all([
+    listAprobadores(),
+    buscar("remitente"),
+    buscar("destinatario"),
+  ]);
+  type Fila = Participante & { es_proyecto: boolean };
+  // El contacto es del remitente en lo recibido y del destinatario en lo enviado.
+  const de = (datos: unknown, contactoEnProyecto: boolean) =>
+    ((datos as Fila[] | null) ?? []).map(({ es_proyecto, ...p }) => ({
+      ...p,
+      contacto: es_proyecto === contactoEnProyecto ? p.contacto : null,
+    }));
+  const vistos = new Set<string>();
+  return [
+    ...de(remitentes.data, false),
+    ...de(destinatarios.data, true),
+    ...usuarios
+      .filter((u) => u.nombre.toLowerCase().includes(texto.toLowerCase()))
+      .map((u) => ({
+        nombre: u.nombre,
+        tipo: "administrativo" as const,
+        documento: null,
+        contacto: null,
+      })),
+  ]
+    .filter((p) => {
+      const clave = `${p.nombre.toLowerCase()}|${p.documento ?? ""}`;
+      return !vistos.has(clave) && vistos.add(clave);
+    })
+    .slice(0, 8);
 }
 
 /** ¿El usuario actúa como ventanilla? (administradores y designados). */

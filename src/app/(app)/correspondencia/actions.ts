@@ -20,8 +20,12 @@ import {
   nombreSoporte,
   rutaSoporte,
   type Correspondencia,
+  type Participante,
 } from "@/lib/correspondencia";
-import { listVentanillaIds } from "@/services/correspondencia";
+import {
+  buscarParticipantesPorNombre,
+  listVentanillaIds,
+} from "@/services/correspondencia";
 
 export type ResultadoCorrespondencia = {
   ok: boolean;
@@ -85,6 +89,25 @@ async function leer(supabase: Supabase, id: string) {
   > | null;
 }
 
+/** Lo que se digita al radicar y la ventanilla puede corregir después. */
+const CAMPOS_RECIBIDA = [
+  "remitente",
+  "remitente_tipo",
+  "remitente_documento",
+  "contacto",
+  "destinatario",
+  "destinatario_tipo",
+  "destinatario_documento",
+  "destino_oficina_id",
+  "asunto",
+  "descripcion",
+  "referencia",
+  "medio",
+  "formato",
+  "folios",
+  "anexos",
+];
+
 /** CA-1 / CA-2: radica una entrada o una interna. */
 export async function radicar(
   _prev: ResultadoCorrespondencia,
@@ -92,24 +115,34 @@ export async function radicar(
 ): Promise<ResultadoCorrespondencia> {
   const { supabase } = await requireAuth();
   const { data, error } = await supabase.rpc("radicar_correspondencia", {
-    p: campos(formData, [
-      "sentido",
-      "tipo",
-      "plazo_id",
-      "remitente",
-      "destinatario",
-      "contacto",
-      "asunto",
-      "descripcion",
-      "medio",
-      "folios",
-      "anexos",
-    ]),
+    p: campos(formData, ["sentido", "tipo", "plazo_id", ...CAMPOS_RECIBIDA]),
   });
   if (error) return fallo(error);
   const { id, radicado } = data as { id: string; radicado: string };
   refrescar();
   return { ok: true, mensaje: `Radicada con el número ${radicado}.`, id };
+}
+
+/** Spec 010: corrige lo digitado; la bitácora guarda antes y después. */
+export async function corregir(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { error } = await supabase.rpc("corregir_correspondencia", {
+    p_id: str(formData.get("id")),
+    p: campos(formData, CAMPOS_RECIBIDA),
+    p_motivo: str(formData.get("motivo")),
+  });
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Datos corregidos." };
+}
+
+/** Sugerencias al escribir un remitente o destinatario. */
+export async function buscarParticipantes(q: string): Promise<Participante[]> {
+  await requireAuth();
+  return buscarParticipantesPorNombre(String(q));
 }
 
 export async function clasificar(
@@ -206,9 +239,13 @@ export async function guardarProyecto(
         "oficina_id",
         "tipo",
         "destinatario",
+        "destinatario_tipo",
+        "destinatario_documento",
         "contacto",
         "asunto",
         "descripcion",
+        "referencia",
+        "formato",
         "folios",
         "anexos",
         "serie_id",
