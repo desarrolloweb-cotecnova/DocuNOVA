@@ -43,6 +43,10 @@ export async function proxy(request: NextRequest) {
     return redireccion;
   };
 
+  // Cerrar sesión no puede redirigirse a sí mismo: con la sesión vencida sería
+  // un bucle infinito y el usuario no podría volver a entrar.
+  if (pathname === "/auth/signout") return response;
+
   // Usuario autenticado pero fuera del dominio permitido -> cerrar sesión.
   if (user && !isAllowedEmail(user.email)) {
     const signOutUrl = request.nextUrl.clone();
