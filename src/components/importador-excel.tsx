@@ -55,7 +55,7 @@ export function ImportadorExcel({
               name="archivo"
               accept=".xlsx,.xls"
               required
-              className="text-sm file:mr-3 file:h-9 file:rounded-md file:border file:bg-background file:px-3 file:text-sm file:font-medium"
+              className="w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border file:bg-background file:px-3 file:text-sm file:font-medium"
             />
             <Button type="submit" disabled={pending}>
               {pending ? "Cargando…" : "Cargar Excel"}

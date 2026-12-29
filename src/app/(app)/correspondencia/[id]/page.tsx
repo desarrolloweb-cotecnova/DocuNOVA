@@ -63,9 +63,9 @@ import {
   corregir,
   decidirCorrespondencia,
   enviarCorrespondencia,
+  enviarSalida,
   guardarProyecto,
   marcarRecibido,
-  radicarSalida,
   repartir,
 } from "../actions";
 
@@ -97,6 +97,10 @@ export default async function ComunicacionPage({
   const abierta = c.estado === "radicada" || c.estado === "en_tramite";
   const editable =
     gestiona && (c.estado === "proyectada" || c.estado === "devuelta");
+  const puedeEnviar =
+    gestiona &&
+    c.drive_file_id !== null &&
+    (c.estado === "proyectada" || c.estado === "aprobada");
   const puedeRepartir =
     c.estado === "radicada"
       ? ventanilla
@@ -208,6 +212,14 @@ export default async function ComunicacionPage({
                 })}
               </Dato>
             )}
+            {c.estado === "enviada" && c.cerrado_en && (
+              <Dato etiqueta="Enviada el">
+                {fechaHora(c.cerrado_en, {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                })}
+              </Dato>
+            )}
             {c.medio && (
               <Dato
                 etiqueta={
@@ -248,9 +260,7 @@ export default async function ComunicacionPage({
                 {c.series.codigo} · {c.series.nombre}
               </Dato>
             )}
-            <Dato etiqueta={c.es_proyecto ? "Proyectada por" : "Radicada por"}>
-              {c.creado_por_nombre}
-            </Dato>
+            <Dato etiqueta="Radicada por">{c.creado_por_nombre}</Dato>
             {c.cierre_motivo && (
               <Dato
                 etiqueta={
@@ -270,15 +280,21 @@ export default async function ComunicacionPage({
           <div className="flex flex-col gap-3 border-t pt-4">
             {c.drive_file_id ? (
               <div className="flex flex-wrap gap-2">
-                {llevaEstampado(c) && (
-                  <Button asChild size="sm">
+                {(llevaEstampado(c) || tieneEtiqueta(c)) && (
+                  <Button
+                    asChild
+                    size="sm"
+                    variant={tieneEtiqueta(c) ? "default" : "outline"}
+                  >
                     <a
                       href={`/correspondencia/${c.id}/soporte?radicado`}
                       target="_blank"
                       rel="noreferrer"
                     >
                       <Stamp className="size-4" />
-                      PDF con radicado
+                      {tieneEtiqueta(c)
+                        ? "PDF con sticker"
+                        : "Copia con el radicado estampado"}
                     </a>
                   </Button>
                 )}
@@ -289,7 +305,7 @@ export default async function ComunicacionPage({
                     rel="noreferrer"
                   >
                     <FileText className="size-4" />
-                    {llevaEstampado(c) ? "Original firmado" : "Ver el PDF"}
+                    {tieneEtiqueta(c) ? "PDF original" : "Ver el PDF"}
                   </a>
                 </Button>
               </div>
@@ -320,7 +336,7 @@ export default async function ComunicacionPage({
             <Button asChild size="sm">
               <Link href={`/correspondencia/nueva?respuesta_a=${c.id}`}>
                 <Reply className="size-4" />
-                Proyectar respuesta
+                Radicar respuesta
               </Link>
             </Button>
           </div>
@@ -340,18 +356,26 @@ export default async function ComunicacionPage({
       {editable && (
         <Seccion titulo="Preparar el envío">
           {c.drive_file_id ? (
-            <div>
-              <EnviarAprobacion
-                registroId={c.id}
-                usuarios={usuarios.filter(
-                  (u) => u.id !== c.creado_por && u.id !== perfil?.usuario_id,
-                )}
-                enviar={enviarCorrespondencia}
-              />
+            <div className="flex flex-col gap-2">
+              <p className="text-sm text-muted-foreground">
+                {c.estado === "devuelta"
+                  ? "Reemplaza el PDF corregido y pide de nuevo la aprobación."
+                  : "Aprobación y firma en DocuNOVA (opcional). Mientras se decide, el PDF no se puede cambiar."}
+              </p>
+              <div>
+                <EnviarAprobacion
+                  registroId={c.id}
+                  usuarios={usuarios.filter(
+                    (u) => u.id !== c.creado_por && u.id !== perfil?.usuario_id,
+                  )}
+                  enviar={enviarCorrespondencia}
+                />
+              </div>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Adjunta el PDF para poder enviarlo a aprobación.
+              Copia el radicado, escríbelo en tu documento y adjunta el PDF
+              final para poder enviarlo.
             </p>
           )}
           <Desplegable titulo="Corregir los datos">
@@ -364,12 +388,17 @@ export default async function ComunicacionPage({
         </Seccion>
       )}
 
-      {c.estado === "aprobada" && ventanilla && (
-        <Seccion titulo="Radicar la salida">
+      {puedeEnviar && (
+        <Seccion titulo="Registrar el envío">
+          <p className="text-sm text-muted-foreground">
+            Hazlo cuando el documento salga: por correo o entregado en
+            recepción. Revisa que el PDF lleve el radicado
+            {c.radicado && ` ${c.radicado}`}; después no se puede cambiar.
+          </p>
           <FormAccion
-            accion={radicarSalida}
-            boton="Radicar y dar salida"
-            confirmar="El radicado es definitivo y no se puede deshacer. ¿Continuar?"
+            accion={enviarSalida}
+            boton="Marcar como enviada"
+            confirmar="El envío no se puede deshacer. ¿Continuar?"
           >
             {idOculto}
             <CampoMedio etiqueta="Medio de envío" />
@@ -460,7 +489,10 @@ export default async function ComunicacionPage({
       )}
 
       {(estadoEntrega(c) ||
-        (ventanilla && c.radicado && c.estado !== "anulada")) && (
+        (ventanilla &&
+          c.radicado &&
+          c.estado !== "anulada" &&
+          (!c.es_proyecto || c.estado === "enviada"))) && (
         <Seccion titulo="Entrega">
           <p className="text-sm">
             {estadoEntrega(c) ?? "No requiere firma de recibido"}

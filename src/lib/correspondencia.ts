@@ -76,11 +76,11 @@ export const ESTADO_CORRESPONDENCIA_LABELS: Record<
   radicada: "Por repartir",
   en_tramite: "En trámite",
   cerrada: "Cerrada",
-  proyectada: "Proyecto",
+  proyectada: "En preparación",
   en_aprobacion: "En aprobación",
   devuelta: "Devuelta para corregir",
-  aprobada: "Aprobada, por radicar",
-  enviada: "Radicada y enviada",
+  aprobada: "Aprobada, por enviar",
+  enviada: "Enviada",
   anulada: "Anulada",
 };
 
@@ -124,6 +124,7 @@ export type Correspondencia = {
   ronda: number;
   paso_actual: number | null;
   cierre_motivo: string | null;
+  /** En una salida, cuándo se envió. */
   cerrado_en: string | null;
   drive_file_id: string | null;
   archivo_sha256: string | null;
@@ -176,12 +177,13 @@ export const ACCION_LABELS: Record<string, string> = {
   anulada: "Anulada",
   soporte_adjuntado: "Soporte adjuntado",
   proyectada: "Proyectada",
-  respuesta_proyectada: "Respuesta proyectada",
+  respuesta_proyectada: "Respuesta en preparación",
   modificada: "Datos modificados",
   enviada_aprobacion: "Enviada a aprobación",
   devuelta: "Devuelta para corregir",
   firmada: "Aprobada y firmada",
   aprobada: "Aprobación completa",
+  enviada: "Enviada",
 };
 
 /** Días calendario (AAAA-MM-DD): no pasan por zona horaria. */
@@ -240,18 +242,24 @@ export function rutaPlanilla(p: Pick<Planilla, "numero">): string[] {
 
 /**
  * Estado de la entrega, o null si no aplica: no requiere firma de recibido, aún
- * no tiene radicado o se anuló sin entregar.
+ * no tiene radicado, es una salida sin enviar o se anuló sin entregar.
  */
 export function estadoEntrega(
   c: Pick<
     Correspondencia,
-    "requiere_recibido" | "planilla_id" | "entregado_en" | "radicado" | "estado"
+    | "requiere_recibido"
+    | "planilla_id"
+    | "entregado_en"
+    | "radicado"
+    | "estado"
+    | "es_proyecto"
   >,
 ): string | null {
   if (c.entregado_en) return "Entregada";
   if (!c.requiere_recibido || !c.radicado || c.estado === "anulada") {
     return null;
   }
+  if (c.es_proyecto && c.estado !== "enviada") return null;
   return c.planilla_id ? "En planilla" : "Por entregar";
 }
 
@@ -271,7 +279,7 @@ export function tieneEtiqueta(
   );
 }
 
-/** Salidas y respuestas ya radicadas: su PDF se firmó antes de tener número. */
+/** Salidas y respuestas: copia estampada, por si el PDF no lleva el número. */
 export function llevaEstampado(
   c: Pick<Correspondencia, "es_proyecto" | "radicado">,
 ): boolean {

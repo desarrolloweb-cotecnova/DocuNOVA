@@ -191,7 +191,7 @@ export default async function DocumentosPage({
                   Esta dependencia no tiene documentos.
                 </p>
               ) : (
-                <table className="w-full min-w-[640px] text-sm">
+                <table className="tabla-adaptable w-full text-sm">
                   <thead>
                     <tr className="border-b text-left text-xs text-muted-foreground">
                       <th className="pb-2">Documento</th>
@@ -210,10 +210,10 @@ export default async function DocumentosPage({
                             {d.serie_nombre ?? "Sin serie"}
                           </p>
                         </td>
-                        <td className="py-3">
+                        <td data-label="Tipo" className="py-3">
                           {labelDe(TIPO_DOCUMENTO_LABELS, d.tipo)}
                         </td>
-                        <td className="py-3">
+                        <td data-label="Estado" className="py-3">
                           <span
                             className={
                               d.estado === "activo"
@@ -224,8 +224,8 @@ export default async function DocumentosPage({
                             {labelDe(ESTADO_DOCUMENTO_LABELS, d.estado)}
                           </span>
                         </td>
-                        <td className="py-3">
-                          <div className="flex items-center justify-end gap-2">
+                        <td data-label="Acciones" className="py-3">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
                             <Link
                               href={`/documentos/diligenciar/${d.id}#diligenciados`}
                               className="flex items-center gap-1 text-sm text-primary hover:underline"

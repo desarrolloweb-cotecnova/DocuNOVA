@@ -275,7 +275,7 @@ export function CamposRecibida({
   );
 }
 
-/** Campos de una salida o respuesta proyectada. */
+/** Campos de una salida o respuesta. */
 export function CamposProyecto({ c }: { c?: Partial<Correspondencia> }) {
   return (
     <>

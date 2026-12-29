@@ -54,7 +54,7 @@ export function TablaConsulta({
                 : "No se encontraron registros para tu búsqueda."}
             </p>
           ) : (
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="tabla-adaptable w-full text-sm">
               <thead>
                 <tr className="border-b text-left text-xs text-muted-foreground">
                   <th className="pb-2">Proceso</th>
@@ -67,13 +67,22 @@ export function TablaConsulta({
               <tbody className="divide-y">
                 {filtrados.map((r) => (
                   <tr key={r.id}>
-                    <td className="py-2">{r.proceso ?? "—"}</td>
-                    <td className="py-2">{r.dependencia ?? "—"}</td>
-                    <td className="py-2">{r.documento ?? "—"}</td>
-                    <td className="py-2 text-muted-foreground">
+                    <td data-label="Proceso" className="py-2">
+                      {r.proceso ?? "—"}
+                    </td>
+                    <td data-label="Dependencia" className="py-2">
+                      {r.dependencia ?? "—"}
+                    </td>
+                    <td data-label="Documento" className="py-2">
+                      {r.documento ?? "—"}
+                    </td>
+                    <td
+                      data-label="Fecha"
+                      className="py-2 text-muted-foreground"
+                    >
                       {fechaCorta(r.fecha)}
                     </td>
-                    <td className="py-2">
+                    <td data-label="Estado" className="py-2">
                       {labelDe(ESTADO_REGISTRO_LABELS, r.estado)}
                     </td>
                   </tr>

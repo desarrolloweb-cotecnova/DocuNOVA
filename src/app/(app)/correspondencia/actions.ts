@@ -258,7 +258,7 @@ export async function anular(
   return { ok: true, mensaje: "Comunicación anulada." };
 }
 
-/** Crea (sin `id`) o corrige un proyecto de salida o de respuesta. */
+/** Radica (sin `id`) o corrige una salida o una respuesta. */
 export async function guardarProyecto(
   _prev: ResultadoCorrespondencia,
   formData: FormData,
@@ -289,7 +289,7 @@ export async function guardarProyecto(
   );
   if (error) return fallo(error);
   refrescar();
-  return { ok: true, mensaje: "Proyecto guardado.", id: data as string };
+  return { ok: true, mensaje: "Guardada.", id: data as string };
 }
 
 type ArchivoElegido = { nombre: string; tipo: string; tamano: number };
@@ -568,14 +568,10 @@ export async function decidirCorrespondencia(
       ...comun,
     });
   } else {
-    const destinatarios = c ? [c.creado_por] : [];
-    if (estado === "aprobada") {
-      destinatarios.push(...(await idsVentanilla(supabase)));
-    }
     await emitirNotificaciones(supabase, {
-      destinatarios,
+      destinatarios: c ? [c.creado_por] : [],
       tipo: "correspondencia_decidida",
-      asunto: `${estado === "aprobada" ? "Aprobada, por radicar" : "Devuelta para corregir"} — ${asunto}`,
+      asunto: `${estado === "aprobada" ? "Aprobada, por enviar" : "Devuelta para corregir"} — ${asunto}`,
       ...comun,
     });
   }
@@ -586,8 +582,8 @@ export async function decidirCorrespondencia(
   };
 }
 
-/** CA-7: radica la salida aprobada; cierra la entrada que responde. */
-export async function radicarSalida(
+/** CA-24: registra el envío de la salida; cierra la entrada que responde. */
+export async function enviarSalida(
   _prev: ResultadoCorrespondencia,
   formData: FormData,
 ): Promise<ResultadoCorrespondencia> {
@@ -609,7 +605,7 @@ export async function radicarSalida(
         await asegurarRutaCarpetas(rutaSoporte(c)),
       );
     } catch {
-      // El radicado ya es definitivo: no se deshace por un fallo de Drive.
+      // El envío ya es definitivo: no se deshace por un fallo de Drive.
       aviso =
         " El PDF no se pudo mover a su carpeta de Drive; sigue en Proyectos.";
     }
@@ -618,11 +614,11 @@ export async function radicarSalida(
     await emitirNotificaciones(supabase, {
       destinatarios: [c.creado_por],
       tipo: "correspondencia_decidida",
-      asunto: `Radicada con ${radicado} — ${c.asunto}`,
+      asunto: `Enviada ${radicado} — ${c.asunto}`,
       entidadTipo: "correspondencia",
       entidadId: id,
     });
   }
   refrescar();
-  return { ok: true, mensaje: `Radicada con el número ${radicado}.${aviso}` };
+  return { ok: true, mensaje: `Enviada con el radicado ${radicado}.${aviso}` };
 }

@@ -4,12 +4,15 @@ import { useState, useSyncExternalStore } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { ImprimirAlCargar } from "@/components/imprimir-al-cargar";
 import {
+  ENCABEZADO,
   MEDIDAS,
   distribuir,
   leerMedida,
   medidaValida,
+  repartirRenglones,
   type Medida,
 } from "@/lib/etiqueta";
+import { cn } from "@/lib/utils";
 
 const CLAVE = "docunova-etiqueta";
 const texto = (m: Medida) => `${m.ancho}x${m.alto}`;
@@ -36,6 +39,8 @@ export function EtiquetaRadicado({
     () => localStorage.getItem(CLAVE),
     () => null,
   );
+  // Una para la copia de quien entrega y otra para la que se queda.
+  const [copias, setCopias] = useState(2);
   const [elegida, setElegida] = useState<Medida | null>(null);
   const pedida = elegida ?? leerMedida(guardada);
   const valida = medidaValida(pedida);
@@ -91,6 +96,18 @@ export function EtiquetaRadicado({
               />
             </label>
           ))}
+          <label className="flex flex-col gap-1">
+            Copias
+            <select
+              className="h-9 rounded-md border bg-white px-2"
+              value={copias}
+              onChange={(e) => setCopias(Number(e.target.value))}
+            >
+              {[1, 2, 3, 4].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
           <ImprimirAlCargar
             autoPrint={false}
             className="h-9 rounded-md bg-[#00602F] px-4 font-medium text-white hover:bg-[#004d25]"
@@ -108,39 +125,55 @@ export function EtiquetaRadicado({
         </p>
       </div>
 
-      <div
-        data-testid="etiqueta"
-        className="flex overflow-hidden bg-white font-sans text-black outline outline-gray-300 print:outline-none"
-        style={{
-          width: `${medida.ancho}mm`,
-          height: `${medida.alto}mm`,
-          padding: `${d.margen}mm`,
-          gap: `${d.margen}mm`,
-          lineHeight: d.interlinea,
-          fontSize: `${d.texto}mm`,
-        }}
-      >
-        <QRCodeSVG
-          value={radicado}
-          level="M"
-          title={`Código QR de ${radicado}`}
-          className="shrink-0"
-          style={{ width: `${d.qr}mm`, height: `${d.qr}mm` }}
-        />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">COTECNOVA · Recibido</p>
-          <p
-            className="font-bold whitespace-nowrap"
-            style={{ fontSize: `${d.radicado}mm` }}
+      <div className="overflow-x-auto p-0.5 print:overflow-visible print:p-0">
+        {Array.from({ length: copias }, (_, n) => (
+          <div
+            key={n}
+            data-testid="etiqueta"
+            className={cn(
+              "flex overflow-hidden bg-white font-sans text-black outline outline-gray-300 print:outline-none",
+              n > 0 && "hidden break-before-page print:flex",
+            )}
+            style={{
+              width: `${medida.ancho}mm`,
+              height: `${medida.alto}mm`,
+              padding: `${d.margen}mm`,
+              gap: `${d.margen}mm`,
+              lineHeight: d.interlinea,
+              fontSize: `${d.texto}mm`,
+            }}
           >
-            {radicado}
-          </p>
-          {lineas.slice(0, d.lineas - 1).map((l) => (
-            <p key={l} className="truncate">
-              {l}
-            </p>
-          ))}
-        </div>
+            <QRCodeSVG
+              value={radicado}
+              level="M"
+              title={`Código QR de ${radicado}`}
+              className="shrink-0"
+              style={{ width: `${d.qr}mm`, height: `${d.qr}mm` }}
+            />
+            <div className="min-w-0 flex-1">
+              <p
+                className="font-semibold whitespace-nowrap"
+                style={{ fontSize: `${d.encabezado}mm` }}
+              >
+                {ENCABEZADO}
+              </p>
+              <p
+                className="font-bold whitespace-nowrap"
+                style={{ fontSize: `${d.radicado}mm` }}
+              >
+                {radicado}
+              </p>
+              {repartirRenglones(lineas, medida).map(({ texto, renglones }) => (
+                <p
+                  key={texto}
+                  className={renglones === 2 ? "line-clamp-2" : "truncate"}
+                >
+                  {texto}
+                </p>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     </>
   );

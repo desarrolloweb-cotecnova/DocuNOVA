@@ -90,7 +90,7 @@ export default async function ImprimirTrdPage({
         </div>
 
         {/* Encabezado */}
-        <header className="mb-4 flex items-center gap-4 border-b-2 border-[#00602F] pb-3">
+        <header className="mb-4 flex flex-wrap items-center gap-4 border-b-2 border-[#00602F] pb-3">
           <Image
             src="/docunova-logo.png"
             alt="DocuNOVA"
@@ -164,65 +164,67 @@ export default async function ImprimirTrdPage({
             Esta dependencia aún no tiene entradas de TRD.
           </p>
         ) : (
-          <table className="trd-tabla">
-            <thead>
-              <tr>
-                <th style={{ width: "80px" }}>Código</th>
-                <th>Serie / Subserie / Tipo</th>
-                <th style={{ width: "70px" }}>Nivel</th>
-                <th style={{ width: "55px" }}>
-                  Soporte
-                  <br />
-                  Físico
-                </th>
-                <th style={{ width: "55px" }}>
-                  Soporte
-                  <br />
-                  Digital
-                </th>
-                <th style={{ width: "60px" }}>
-                  Años en
-                  <br />
-                  Gestión
-                </th>
-                <th style={{ width: "60px" }}>
-                  Años en
-                  <br />
-                  Central
-                </th>
-                <th style={{ width: "40px" }}>CT</th>
-                <th style={{ width: "40px" }}>S</th>
-                <th style={{ width: "40px" }}>E</th>
-                <th style={{ width: "40px" }}>D</th>
-                <th>Procedimiento</th>
-              </tr>
-            </thead>
-            <tbody>
-              {series.map((s) => (
-                <tr key={s.id} className={s.nivel}>
-                  <td>{s.codigo}</td>
-                  <td>
-                    {s.nivel === "subserie"
-                      ? "  "
-                      : s.nivel === "tipo"
-                        ? "    "
-                        : ""}
-                    {s.nombre}
-                  </td>
-                  <td>{NIVEL_SERIE_LABELS[s.nivel]}</td>
-                  <td>{s.soporte_fisico ? "X" : ""}</td>
-                  <td>{s.soporte_digital ? "X" : ""}</td>
-                  <td>{s.anios_gestion ?? ""}</td>
-                  <td>{s.anios_central ?? ""}</td>
-                  <td>{s.disp_conservacion ? "X" : ""}</td>
-                  <td>{s.disp_seleccion ? "X" : ""}</td>
-                  <td>{s.disp_eliminacion ? "X" : ""}</td>
-                  <td>{s.disp_digital ? "X" : ""}</td>
-                  <td>{s.procedimiento ?? ""}</td>
+          <div className="overflow-x-auto print:overflow-visible">
+            <table className="trd-tabla min-w-[760px] print:min-w-0">
+              <thead>
+                <tr>
+                  <th style={{ width: "80px" }}>Código</th>
+                  <th>Serie / Subserie / Tipo</th>
+                  <th style={{ width: "70px" }}>Nivel</th>
+                  <th style={{ width: "55px" }}>
+                    Soporte
+                    <br />
+                    Físico
+                  </th>
+                  <th style={{ width: "55px" }}>
+                    Soporte
+                    <br />
+                    Digital
+                  </th>
+                  <th style={{ width: "60px" }}>
+                    Años en
+                    <br />
+                    Gestión
+                  </th>
+                  <th style={{ width: "60px" }}>
+                    Años en
+                    <br />
+                    Central
+                  </th>
+                  <th style={{ width: "40px" }}>CT</th>
+                  <th style={{ width: "40px" }}>S</th>
+                  <th style={{ width: "40px" }}>E</th>
+                  <th style={{ width: "40px" }}>D</th>
+                  <th>Procedimiento</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {series.map((s) => (
+                  <tr key={s.id} className={s.nivel}>
+                    <td>{s.codigo}</td>
+                    <td>
+                      {s.nivel === "subserie"
+                        ? "  "
+                        : s.nivel === "tipo"
+                          ? "    "
+                          : ""}
+                      {s.nombre}
+                    </td>
+                    <td>{NIVEL_SERIE_LABELS[s.nivel]}</td>
+                    <td>{s.soporte_fisico ? "X" : ""}</td>
+                    <td>{s.soporte_digital ? "X" : ""}</td>
+                    <td>{s.anios_gestion ?? ""}</td>
+                    <td>{s.anios_central ?? ""}</td>
+                    <td>{s.disp_conservacion ? "X" : ""}</td>
+                    <td>{s.disp_seleccion ? "X" : ""}</td>
+                    <td>{s.disp_eliminacion ? "X" : ""}</td>
+                    <td>{s.disp_digital ? "X" : ""}</td>
+                    <td>{s.procedimiento ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {/* Convenciones */}

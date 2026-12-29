@@ -43,7 +43,7 @@ export function UsuariosGestion({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-sm">
+      <table className="tabla-adaptable w-full text-sm">
         <thead>
           <tr className="border-b text-left text-xs text-muted-foreground">
             <th className="pb-2">Usuario</th>
@@ -63,12 +63,12 @@ export function UsuariosGestion({
                   {p.es_responsable ? " · Responsable de proceso" : ""}
                 </p>
               </td>
-              <td className="py-3">
+              <td data-label="Rol" className="py-3">
                 <span className="rounded-full bg-secondary/15 px-2 py-0.5 text-xs font-medium text-secondary">
                   {roleLabel(p.rol)}
                 </span>
               </td>
-              <td className="py-3">
+              <td data-label="Estado" className="py-3">
                 <span
                   className={
                     p.activo
@@ -79,8 +79,8 @@ export function UsuariosGestion({
                   {p.activo ? "Activo" : "Inactivo"}
                 </span>
               </td>
-              <td className="py-3">
-                <div className="flex items-center justify-end gap-2">
+              <td data-label="Acciones" className="py-3">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                   <Button
                     type="button"
                     size="sm"

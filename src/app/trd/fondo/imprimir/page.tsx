@@ -90,7 +90,7 @@ export default async function ImprimirFondoPage() {
         }
         .fondo-arbol, .fondo-arbol ul { list-style: none; margin: 0; padding: 0; }
         .fondo-fila {
-          display: flex; align-items: baseline; gap: 6px;
+          display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;
           padding-top: 2px; padding-bottom: 2px; font-size: 11px;
           border-bottom: 1px solid #eee;
         }
@@ -99,7 +99,7 @@ export default async function ImprimirFondoPage() {
           font-size: 8px; text-transform: uppercase; letter-spacing: .04em;
           color: #00602F; font-weight: 600;
         }
-        .fondo-nombre { flex: 1 1 auto; }
+        .fondo-nombre { flex: 1 1 8rem; min-width: 0; }
         .fondo-estado {
           flex: 0 0 auto; font-size: 8px; text-transform: uppercase;
           border: 1px solid #00602F; color: #00602F; border-radius: 9999px;
@@ -116,7 +116,7 @@ export default async function ImprimirFondoPage() {
           <ImprimirAlCargar />
         </div>
 
-        <header className="mb-4 flex items-center gap-4 border-b-2 border-[#00602F] pb-3">
+        <header className="mb-4 flex flex-wrap items-center gap-4 border-b-2 border-[#00602F] pb-3">
           <Image
             src="/docunova-logo.png"
             alt="DocuNOVA"
@@ -131,7 +131,7 @@ export default async function ImprimirFondoPage() {
               tipos y documentos.
             </p>
           </div>
-          <div className="text-right text-xs">
+          <div className="text-right text-xs max-sm:text-left">
             <p>
               <span className="font-semibold">Generado: </span>
               {generado}

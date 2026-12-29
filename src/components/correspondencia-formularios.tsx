@@ -200,7 +200,13 @@ export function AdjuntarSoporte({
 }
 
 /** Radica y, si se eligió un PDF, lo adjunta con el radicado ya asignado. */
-export function FormRadicar({ children }: { children: React.ReactNode }) {
+export function FormRadicar({
+  nota = "También puedes adjuntarlo después de radicar.",
+  children,
+}: {
+  nota?: string;
+  children: React.ReactNode;
+}) {
   const router = useRouter();
   const [estado, setEstado] = useState(INICIAL);
   const [progreso, setProgreso] = useState<number | null>(null);
@@ -268,9 +274,7 @@ export function FormRadicar({ children }: { children: React.ReactNode }) {
           type="file"
           accept=".pdf,application/pdf"
         />
-        <p className="text-xs text-muted-foreground">
-          Máximo 25 MB. También puedes adjuntarlo después de radicar.
-        </p>
+        <p className="text-xs text-muted-foreground">Máximo 25 MB. {nota}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>

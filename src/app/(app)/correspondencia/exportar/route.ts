@@ -85,11 +85,18 @@ export async function GET(req: Request) {
     ["Oficina asignada", (c) => c.oficina_nombre],
     ["Responsable", (c) => c.responsable_nombre],
     ["Vence", (c) => c.vence_en],
+    [
+      "Fecha de envío",
+      (c) =>
+        c.estado === "enviada" && c.cerrado_en
+          ? diaISO(new Date(c.cerrado_en))
+          : null,
+    ],
     ["Estado", (c) => ESTADO_CORRESPONDENCIA_LABELS[c.estado]],
     ["Entrega", (c) => estadoEntrega(c)],
     ["Fecha de recibido", (c) => c.entregado_en],
     ["Recibió", (c) => c.recibido_por],
-    ["Radicada o proyectada por", (c) => c.creado_por_nombre],
+    ["Radicada por", (c) => c.creado_por_nombre],
   ];
 
   const libro = construirListado(

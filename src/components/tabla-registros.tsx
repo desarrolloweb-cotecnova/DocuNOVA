@@ -58,7 +58,7 @@ export function TablaRegistros({
                 : "No se encontraron registros para tu búsqueda."}
             </p>
           ) : (
-            <table className="w-full min-w-[640px] text-sm">
+            <table className="tabla-adaptable w-full text-sm">
               <thead>
                 <tr className="border-b text-left text-xs text-muted-foreground">
                   <th className="pb-2">Documento</th>
@@ -91,10 +91,13 @@ export function TablaRegistros({
                         </span>
                       )}
                     </td>
-                    <td className="py-2 text-muted-foreground">
+                    <td
+                      data-label="Fecha"
+                      className="py-2 text-muted-foreground"
+                    >
                       {fechaCorta(r.creado_en)}
                     </td>
-                    <td className="py-2">
+                    <td data-label="Estado" className="py-2">
                       <span
                         className={
                           r.estado === "completado"
@@ -108,7 +111,7 @@ export function TablaRegistros({
                       </span>
                     </td>
                     {puedeActuar && (
-                      <td className="py-2 text-right">
+                      <td data-label="Acciones" className="py-2 text-right">
                         {r.en_aprobacion && (
                           <span className="text-xs text-muted-foreground">
                             En aprobación

@@ -3,16 +3,18 @@ import { requireAuth } from "@/lib/auth/guard";
 import {
   llevaEstampado,
   nombreSoporte,
+  tieneEtiqueta,
   type Correspondencia,
 } from "@/lib/correspondencia";
 import { descargarArchivo, obtenerArchivo } from "@/lib/drive";
-import { estamparPdf } from "@/lib/estampar";
+import { estamparPdf, pegarEtiqueta } from "@/lib/estampar";
+import { datosEtiqueta } from "@/lib/etiqueta";
 import { fechaHora } from "@/lib/fechas";
 import { servirArchivoDrive } from "@/lib/servir-drive";
 
 /**
  * Abre el PDF de una comunicación (la RLS decide si se ve). Con `?radicado`
- * entrega una copia de la salida con su número estampado.
+ * entrega una copia con el número estampado (salidas) o la etiqueta (entradas).
  */
 export async function GET(
   req: Request,
@@ -23,7 +25,7 @@ export async function GET(
   const { data } = await supabase
     .from("correspondencia")
     .select(
-      "id, radicado, radicado_en, creado_en, sentido, es_proyecto, drive_file_id, archivo_sha256",
+      "id, radicado, radicado_en, creado_en, sentido, estado, es_proyecto, folios, anexos, destinatario, creado_por_nombre, drive_file_id, archivo_sha256",
     )
     .eq("id", id)
     .maybeSingle();
@@ -45,7 +47,11 @@ export async function GET(
       { status: 409 },
     );
   }
-  if (!new URL(req.url).searchParams.has("radicado") || !llevaEstampado(c)) {
+  const etiqueta = tieneEtiqueta(c);
+  if (
+    !new URL(req.url).searchParams.has("radicado") ||
+    !(etiqueta || llevaEstampado(c))
+  ) {
     return servirArchivoDrive(c.drive_file_id, nombreSoporte(c));
   }
 
@@ -58,15 +64,18 @@ export async function GET(
   }
   let copia: Uint8Array;
   try {
-    copia = await estamparPdf(
-      await original.arrayBuffer(),
-      `COTECNOVA · Radicado ${c.radicado} · ${fechaHora(c.radicado_en!, { dateStyle: "short", timeStyle: "short" })}`,
-    );
+    const bytes = await original.arrayBuffer();
+    copia = etiqueta
+      ? await pegarEtiqueta(bytes, c.radicado!, datosEtiqueta(c))
+      : await estamparPdf(
+          bytes,
+          `COTECNOVA · Radicado ${c.radicado} · ${fechaHora(c.radicado_en!, { dateStyle: "short", timeStyle: "short" })}`,
+        );
   } catch {
     return NextResponse.json(
       {
         error:
-          "Este PDF está protegido o dañado y no admite el radicado. Abre el original firmado y copia el número.",
+          "Este PDF está protegido o dañado y no admite el radicado. Abre el original y copia el número.",
       },
       { status: 422 },
     );

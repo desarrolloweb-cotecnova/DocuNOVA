@@ -260,7 +260,7 @@ export function MemoriaLista({
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="tabla-adaptable w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="pb-2">Documento</th>
@@ -298,13 +298,19 @@ export function MemoriaLista({
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 text-muted-foreground">
+                    <td
+                      data-label="Componente"
+                      className="py-3 text-muted-foreground"
+                    >
                       {d.componente_nombre ?? "—"}
                     </td>
-                    <td className="py-3 text-muted-foreground">
+                    <td
+                      data-label="Proceso"
+                      className="py-3 text-muted-foreground"
+                    >
                       {rutaDe(d.unidad_id).nombre ?? "—"}
                     </td>
-                    <td className="py-3">
+                    <td data-label="Visibilidad" className="py-3">
                       <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         {d.visibilidad === "privado" ? (
                           <>
@@ -317,13 +323,19 @@ export function MemoriaLista({
                         )}
                       </span>
                     </td>
-                    <td className="py-3 text-muted-foreground">
+                    <td
+                      data-label="Cargado por"
+                      className="py-3 text-muted-foreground"
+                    >
                       {d.cargador_nombre ?? "—"}
                     </td>
-                    <td className="py-3 whitespace-nowrap text-muted-foreground">
+                    <td
+                      data-label="Fecha"
+                      className="py-3 whitespace-nowrap text-muted-foreground"
+                    >
                       {fechaCorta(d.creado_en)}
                     </td>
-                    <td className="py-3">
+                    <td data-label="Estado" className="py-3">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${ESTADO_COLOR[d.estado]}`}
                       >
@@ -331,7 +343,7 @@ export function MemoriaLista({
                         {labelDe(ESTADO_MEMORIA_LABELS, d.estado)}
                       </span>
                     </td>
-                    <td className="py-3">
+                    <td data-label="Acciones" className="py-3">
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         <MemoriaAcciones
                           doc={d}

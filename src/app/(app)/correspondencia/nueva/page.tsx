@@ -38,6 +38,12 @@ export default async function NuevaCorrespondenciaPage({
   const { sentido, respuesta_a } = await searchParams;
   const ventanilla = await esVentanilla();
 
+  const avisoSalida = (
+    <p className="text-sm text-muted-foreground">
+      Al radicar obtienes el número. Escríbelo en tu documento y adjunta después
+      el PDF final. No necesita etiqueta.
+    </p>
+  );
   let titulo: string;
   let contenido: React.ReactNode;
 
@@ -51,7 +57,7 @@ export default async function NuevaCorrespondenciaPage({
     listResponsablesIds(),
     getPerfilActual(),
   ]);
-  // Oficinas en cuyo nombre puede radicar una interna o proyectar una salida.
+  // Oficinas en cuyo nombre puede radicar una interna o una salida.
   const propias = oficinas.filter(
     (o) =>
       o.activo &&
@@ -72,7 +78,13 @@ export default async function NuevaCorrespondenciaPage({
       sentido === "interna" && propias.length === 0 ? (
         sinOficina
       ) : (
-        <FormRadicar>
+        <FormRadicar
+          nota={
+            sentido === "interna"
+              ? "Mejor adjúntalo después: radica, escribe el número en el documento y sube el PDF desde la comunicación. Una vez adjunto no se puede reemplazar."
+              : undefined
+          }
+        >
           <input type="hidden" name="sentido" value={sentido} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <CampoTipo />
@@ -100,7 +112,8 @@ export default async function NuevaCorrespondenciaPage({
     if (origen) {
       titulo = `Responder ${origen.c.radicado}`;
       contenido = (
-        <FormAccion accion={guardarProyecto} boton="Guardar proyecto" abrir>
+        <FormAccion accion={guardarProyecto} boton="Radicar" abrir>
+          {avisoSalida}
           <input type="hidden" name="respuesta_a" value={origen.c.id} />
           <CamposProyecto
             c={{
@@ -118,12 +131,13 @@ export default async function NuevaCorrespondenciaPage({
         </FormAccion>
       );
     } else {
-      titulo = "Proyectar salida";
+      titulo = "Radicar salida";
       contenido =
         propias.length === 0 ? (
           sinOficina
         ) : (
-          <FormAccion accion={guardarProyecto} boton="Guardar proyecto" abrir>
+          <FormAccion accion={guardarProyecto} boton="Radicar" abrir>
+            {avisoSalida}
             <CampoSelect
               nombre="oficina_id"
               etiqueta="Oficina que emite"

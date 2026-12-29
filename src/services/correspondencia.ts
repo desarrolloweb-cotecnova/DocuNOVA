@@ -23,7 +23,7 @@ export const VISTAS = {
   por_repartir: "Por repartir",
   por_vencer: "Por vencer",
   vencidas: "Vencidas",
-  por_radicar: "Por radicar salida",
+  por_enviar: "Por enviar",
   por_entregar: "Por entregar",
   entrada: "Entradas",
   salida: "Salidas",
@@ -31,6 +31,11 @@ export const VISTAS = {
   todas: "Todas",
 } as const;
 export type Vista = keyof typeof VISTAS;
+
+/** Salidas listas para registrar su envío. */
+const POR_ENVIAR = ["proyectada", "aprobada"];
+/** Una salida se entrega después de enviarse. */
+const ENTREGABLE = "es_proyecto.eq.false,estado.eq.enviada";
 
 export type CorrespondenciaListado = Correspondencia & {
   oficina_nombre: string | null;
@@ -90,14 +95,15 @@ function consultaBandeja(
     consulta = consulta.not("estado", "in", "(cerrada,enviada,anulada)");
   } else if (vista === "por_repartir") {
     consulta = consulta.eq("estado", "radicada");
-  } else if (vista === "por_radicar") {
-    consulta = consulta.eq("estado", "aprobada");
+  } else if (vista === "por_enviar") {
+    consulta = consulta.in("estado", POR_ENVIAR);
   } else if (vista === "por_entregar") {
     consulta = consulta
       .eq("requiere_recibido", true)
       .is("entregado_en", null)
       .not("radicado", "is", null)
-      .neq("estado", "anulada");
+      .neq("estado", "anulada")
+      .or(ENTREGABLE);
   } else if (vista === "vencidas") {
     consulta = consulta
       .in("estado", ["radicada", "en_tramite"])
@@ -226,6 +232,7 @@ export async function listEntregas(
           .is("planilla_id", null)
           .not("radicado", "is", null)
           .neq("estado", "anulada")
+          .or(ENTREGABLE)
     ).order("radicado_en"),
     listOficinas(),
   ]);
@@ -272,7 +279,7 @@ export async function getResumenCorrespondencia(limites: {
     supabase
       .from("correspondencia")
       .select("id", { count: "exact", head: true });
-  const [porRepartir, porVencer, vencidas, porRadicar] = await Promise.all([
+  const [porRepartir, porVencer, vencidas, porEnviar] = await Promise.all([
     contar().eq("estado", "radicada"),
     contar()
       .in("estado", ["radicada", "en_tramite"])
@@ -281,13 +288,13 @@ export async function getResumenCorrespondencia(limites: {
     contar()
       .in("estado", ["radicada", "en_tramite"])
       .lt("vence_en", limites.hoy),
-    contar().eq("estado", "aprobada"),
+    contar().in("estado", POR_ENVIAR),
   ]);
   return {
     porRepartir: porRepartir.count ?? 0,
     porVencer: porVencer.count ?? 0,
     vencidas: vencidas.count ?? 0,
-    porRadicar: porRadicar.count ?? 0,
+    porEnviar: porEnviar.count ?? 0,
   };
 }
 

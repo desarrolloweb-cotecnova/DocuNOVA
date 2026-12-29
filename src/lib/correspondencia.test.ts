@@ -97,7 +97,13 @@ describe("entregas y filtros", () => {
       entregado_en: null,
       radicado: "I-2026-000001",
       estado: "radicada" as const,
+      es_proyecto: false,
     };
+    const salida = { ...c, es_proyecto: true };
+    expect(estadoEntrega({ ...salida, estado: "proyectada" })).toBeNull();
+    expect(estadoEntrega({ ...salida, estado: "enviada" })).toBe(
+      "Por entregar",
+    );
     expect(estadoEntrega({ ...c, estado: "anulada" })).toBeNull();
     expect(estadoEntrega({ ...c, radicado: null })).toBeNull();
     expect(estadoEntrega({ ...c, requiere_recibido: false })).toBeNull();

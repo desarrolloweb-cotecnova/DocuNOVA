@@ -103,7 +103,7 @@ export default async function CorrespondenciaPage({
     { vista: "por_repartir", valor: resumen.porRepartir },
     { vista: "por_vencer", valor: resumen.porVencer },
     { vista: "vencidas", valor: resumen.vencidas, alerta: true },
-    { vista: "por_radicar", valor: resumen.porRadicar },
+    { vista: "por_enviar", valor: resumen.porEnviar },
   ];
 
   return (
@@ -134,7 +134,7 @@ export default async function CorrespondenciaPage({
             </Button>
             <Button asChild size="sm" variant="outline">
               <Link href="/correspondencia/nueva?sentido=salida">
-                Proyectar salida
+                Radicar salida
               </Link>
             </Button>
           </>
@@ -170,7 +170,7 @@ export default async function CorrespondenciaPage({
                         {c.asunto}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        Para {c.destinatario} · proyectada por{" "}
+                        Para {c.destinatario} · radicada por{" "}
                         {c.creado_por_nombre}
                       </span>
                     </span>
@@ -230,7 +230,7 @@ export default async function CorrespondenciaPage({
           defaultValue={q}
           aria-label="Buscar"
           placeholder="Radicado, asunto, nombre, documento o referencia"
-          className="min-w-0 flex-1"
+          className="min-w-48 flex-1"
         />
         <Button type="submit" variant="outline">
           <Search className="size-4" />
@@ -306,7 +306,7 @@ export default async function CorrespondenciaPage({
         </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
+          <table className="tabla-adaptable w-full text-sm">
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-medium">Radicado</th>
@@ -321,7 +321,7 @@ export default async function CorrespondenciaPage({
               {filas.map((c) => {
                 const plazo = situacionPlazo(c, limites.hoy, limites.limite);
                 return (
-                  <tr key={c.id} className="align-top hover:bg-muted/50">
+                  <tr key={c.id} className="px-3 align-top hover:bg-muted/50">
                     <td className="px-3 py-2 whitespace-nowrap">
                       <Link
                         href={`/correspondencia/${c.id}`}
@@ -337,19 +337,25 @@ export default async function CorrespondenciaPage({
                         {fechaCorta(c.radicado_en ?? c.creado_en)}
                       </span>
                     </td>
-                    <td className="max-w-xs px-3 py-2">
+                    <td data-label="Asunto" className="max-w-xs px-3 py-2">
                       <span className="line-clamp-2">{c.asunto}</span>
                       <span className="text-xs text-muted-foreground">
                         {TIPO_CORRESPONDENCIA_LABELS[c.tipo]}
                       </span>
                     </td>
-                    <td className="max-w-48 px-3 py-2">
+                    <td
+                      data-label="Remitente / destino"
+                      className="max-w-32 px-3 py-2 xl:max-w-48"
+                    >
                       <span className="block truncate">{c.remitente}</span>
                       <span className="block truncate text-xs text-muted-foreground">
                         Para {c.destinatario}
                       </span>
                     </td>
-                    <td className="max-w-48 px-3 py-2">
+                    <td
+                      data-label="Asignada a"
+                      className="max-w-32 px-3 py-2 xl:max-w-48"
+                    >
                       <span className="block truncate">
                         {c.responsable_nombre ?? "—"}
                       </span>
@@ -358,6 +364,7 @@ export default async function CorrespondenciaPage({
                       </span>
                     </td>
                     <td
+                      data-label="Vence"
                       className={cn(
                         "px-3 py-2 whitespace-nowrap",
                         plazo === "vencida" && "font-medium text-destructive",
@@ -371,7 +378,10 @@ export default async function CorrespondenciaPage({
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td
+                      data-label="Estado"
+                      className="px-3 py-2 whitespace-nowrap"
+                    >
                       {ESTADO_CORRESPONDENCIA_LABELS[c.estado]}
                       <span className="block text-xs text-muted-foreground">
                         {estadoEntrega(c)}

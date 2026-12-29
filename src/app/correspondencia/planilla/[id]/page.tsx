@@ -49,7 +49,7 @@ export default async function ImprimirPlanillaPage({
         </p>
         <ImprimirAlCargar />
       </div>
-      <header className="mb-3 flex items-center gap-4">
+      <header className="mb-3 flex flex-wrap items-center gap-4">
         <Image
           src="/docunova-logo.png"
           alt="DocuNOVA"
@@ -67,44 +67,46 @@ export default async function ImprimirPlanillaPage({
         </p>
       </header>
       {/* Sin asunto: la planilla firmada la ven todos los que figuran en ella. */}
-      <table className="planilla">
-        <thead>
-          <tr>
-            <th style={{ width: "11%" }}>Radicado</th>
-            <th style={{ width: "8%" }}>Tipo</th>
-            <th style={{ width: "10%" }}>Referencia</th>
-            <th style={{ width: "8%" }}>Fecha</th>
-            <th style={{ width: "14%" }}>Remitente</th>
-            <th style={{ width: "14%" }}>Destinatario</th>
-            <th style={{ width: "11%" }}>Dependencia</th>
-            <th style={{ width: "15%" }}>Recibido (nombre y firma)</th>
-            <th style={{ width: "9%" }}>Fecha recibido</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filas.map((c) => (
-            <tr key={c.id}>
-              <td className="font-semibold">{c.radicado}</td>
-              <td>{TIPO_CORRESPONDENCIA_LABELS[c.tipo]}</td>
-              <td>{c.referencia}</td>
-              <td>
-                {fechaCorta(c.radicado_en!)}
-                <br />
-                {fechaHora(c.radicado_en!, {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  hourCycle: "h23",
-                })}
-              </td>
-              <td>{c.remitente}</td>
-              <td>{c.destinatario}</td>
-              <td>{c.dependencia}</td>
-              <td />
-              <td />
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="planilla min-w-[900px] print:min-w-0">
+          <thead>
+            <tr>
+              <th style={{ width: "11%" }}>Radicado</th>
+              <th style={{ width: "8%" }}>Tipo</th>
+              <th style={{ width: "10%" }}>Referencia</th>
+              <th style={{ width: "8%" }}>Fecha</th>
+              <th style={{ width: "14%" }}>Remitente</th>
+              <th style={{ width: "14%" }}>Destinatario</th>
+              <th style={{ width: "11%" }}>Dependencia</th>
+              <th style={{ width: "15%" }}>Recibido (nombre y firma)</th>
+              <th style={{ width: "9%" }}>Fecha recibido</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {filas.map((c) => (
+              <tr key={c.id}>
+                <td className="font-semibold">{c.radicado}</td>
+                <td>{TIPO_CORRESPONDENCIA_LABELS[c.tipo]}</td>
+                <td>{c.referencia}</td>
+                <td>
+                  {fechaCorta(c.radicado_en!)}
+                  <br />
+                  {fechaHora(c.radicado_en!, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hourCycle: "h23",
+                  })}
+                </td>
+                <td>{c.remitente}</td>
+                <td>{c.destinatario}</td>
+                <td>{c.dependencia}</td>
+                <td />
+                <td />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </main>
   );
 }

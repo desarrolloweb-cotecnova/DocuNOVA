@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { PDFDocument, degrees } from "@cantoo/pdf-lib";
-import { estamparPdf } from "./estampar";
+import { estamparPdf, pegarEtiqueta } from "./estampar";
 
 async function pdf(giro: number, ancho = 612, alto = 792) {
   const doc = await PDFDocument.create();
@@ -21,6 +21,27 @@ describe("estamparPdf", () => {
       );
       expect(original).toEqual(antes);
       expect(copia).not.toEqual(antes);
+      const leida = await PDFDocument.load(copia);
+      expect(leida.getPageCount()).toBe(2);
+      expect(leida.getPage(0).getRotation().angle).toBe(giro);
+    }
+  });
+
+  it("pega la etiqueta en cualquier giro y tamaño sin tocar el original", async () => {
+    for (const [giro, ancho, alto] of [
+      [0, 612, 792],
+      [90, 612, 792],
+      [180, 1700, 2200],
+      [270, 200, 300],
+    ]) {
+      const original = await pdf(giro, ancho, alto);
+      const antes = original.slice();
+      const copia = await pegarEtiqueta(original, "E-2026-000003", [
+        "28/12/26, 8:30\u202fp.\u00a0m.",
+        "Para: 😀 Vicerrectoría Académica y de Investigación, sede principal",
+        "Palabralarguísima".repeat(9),
+      ]);
+      expect(original).toEqual(antes);
       const leida = await PDFDocument.load(copia);
       expect(leida.getPageCount()).toBe(2);
       expect(leida.getPage(0).getRotation().angle).toBe(giro);

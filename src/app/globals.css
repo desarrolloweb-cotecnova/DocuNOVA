@@ -115,3 +115,54 @@
     max-width: 100%;
   }
 }
+
+/*
+ * Tablas de datos: por debajo de 1152 px cada fila pasa a ser una tarjeta y
+ * cada celda muestra su título (`data-label`). Fuera de capas para que gane a
+ * las utilidades de las celdas.
+ */
+@media (width < 72rem) {
+  .tabla-adaptable,
+  .tabla-adaptable tbody {
+    display: block;
+  }
+  .tabla-adaptable thead {
+    display: none;
+  }
+  .tabla-adaptable tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    padding-block: 1rem;
+  }
+  .tabla-adaptable td {
+    max-width: none;
+    padding: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+    white-space: normal;
+  }
+  .tabla-adaptable td .truncate {
+    white-space: normal;
+  }
+  .tabla-adaptable td:first-child,
+  .tabla-adaptable td[data-label="Acciones"] {
+    grid-column: 1 / -1;
+  }
+  .tabla-adaptable td[data-label="Acciones"] > * {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .tabla-adaptable td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+}
+@media (64rem <= width < 72rem) {
+  .tabla-adaptable tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -156,7 +156,10 @@ export function AppShell({
             >
               <Menu className="size-6" />
             </button>
-            <LogoFull className="h-11 md:hidden" />
+            {/* En el celular el título necesita el espacio; el logo está en el menú. */}
+            <LogoFull
+              className={cn("h-11 md:hidden", pageTitle && "max-sm:hidden")}
+            />
             {pageTitle && (
               <h1 className="truncate text-lg font-semibold md:text-2xl">
                 {pageTitle}
