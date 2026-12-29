@@ -281,9 +281,9 @@ export function tieneEtiqueta(
 
 /** Salidas y respuestas: copia estampada, por si el PDF no lleva el número. */
 export function llevaEstampado(
-  c: Pick<Correspondencia, "es_proyecto" | "radicado">,
+  c: Pick<Correspondencia, "es_proyecto" | "radicado" | "estado">,
 ): boolean {
-  return c.es_proyecto && c.radicado !== null;
+  return c.es_proyecto && c.radicado !== null && c.estado !== "anulada";
 }
 
 /**

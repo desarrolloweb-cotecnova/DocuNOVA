@@ -154,6 +154,7 @@ select pg_temp.falla($$select public.radicar_salida_correspondencia(s, 'mensajer
 -- Segunda ronda, completa
 select pg_temp.soy('00000000-0000-4000-8000-000000000003');
 select pg_temp.falla($$select public.radicar_salida_correspondencia(s, 'mensajeria') from t$$, 'estado actual');
+select pg_temp.falla($$select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004']::uuid[]) from t$$, 'para corregir');
 select public.adjuntar_soporte_correspondencia(s, 'prueba-f4', null, 'P.pdf', repeat('d', 64)) from t;
 select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000005']::uuid[]) from t;
 select pg_temp.soy('00000000-0000-4000-8000-000000000004');
@@ -183,6 +184,9 @@ create temp table v as select public.guardar_proyecto_correspondencia(null, '{"o
   public.guardar_proyecto_correspondencia(null, '{"oficina_id":"00000000-0000-4000-9000-000000000003","tipo":"carta","destinatario":"X","asunto":"Z"}') as b;
 select pg_temp.afirma((select count(distinct radicado) = 2 from public.correspondencia, v where id in (a, b)), 'números distintos');
 select public.guardar_proyecto_correspondencia(a, '{"tipo":"carta","destinatario":"X","asunto":"Y2","requiere_recibido":"on"}') from v;
+select pg_temp.afirma((select detalle from public.correspondencia_bitacora, v where correspondencia_id = a and accion = 'modificada')
+  = 'Asunto: «Y» → «Y2»', 'traza al corregir una salida');
+select pg_temp.falla($$select public.guardar_proyecto_correspondencia(a, '{"tipo":"carta","destinatario":"X","asunto":"Y2","requiere_recibido":"on"}') from v$$, 'No hay cambios');
 select public.anular_correspondencia(b, 'No se envió') from v;
 select pg_temp.afirma((select radicado is not null from public.correspondencia, v where id = b), 'la anulada conserva su número');
 select public.adjuntar_soporte_correspondencia(a, 'sal-f1', null, 'S.pdf', repeat('5', 64)) from v;
@@ -196,8 +200,32 @@ select pg_temp.soy('00000000-0000-4000-8000-000000000006');
 select public.radicar_salida_correspondencia(a, 'mensajeria') from v;
 select pg_temp.falla($$select public.radicar_salida_correspondencia(a, 'mensajeria') from v$$, 'estado actual');
 select pg_temp.falla($$select public.adjuntar_soporte_correspondencia(a, 'sal-f3', null, 'S.pdf', repeat('7', 64)) from v$$, 'no puede cambiar');
+-- Recibida no antes de enviarse, aunque se haya radicado días atrás (CA-30).
+reset role;
+update public.correspondencia set radicado_en = radicado_en - interval '5 days' where id = (select a from v);
+set local role authenticated;
 select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+create temp table vp as select public.crear_planilla_correspondencia(array[a]) as pl from v;
+select pg_temp.falla($$select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', a, 'resultado', 'entregada', 'fecha', public.hoy_colombia() - 1, 'recibido_por', 'Eva'))) from v, vp$$, 'entre su envío y hoy');
+select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', a, 'resultado', 'entregada', 'fecha', public.hoy_colombia(), 'recibido_por', 'Eva'))) from v, vp;
+select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', a, 'resultado', 'no_entregada'))) from v, vp;
 select public.marcar_recibido_correspondencia(a, false) from v;
+
+-- Reasignar con una respuesta en curso (CA-28)
+create temp table rr as select (public.radicar_correspondencia('{"sentido":"entrada","tipo":"carta","medio":"ventanilla","remitente":"A","destinatario":"B","asunto":"Reasignar"}') ->> 'id')::uuid as e, null::uuid as s;
+select public.repartir_correspondencia(e, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', null) from rr;
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+update rr set s = public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e, 'tipo', 'carta', 'destinatario', 'A', 'asunto', 'R'));
+select pg_temp.falla($$select public.repartir_correspondencia(e, '00000000-0000-4000-9000-000000000003', '00000000-0000-4000-8000-000000000006', 'x') from rr$$, 'respuesta en curso');
+select public.repartir_correspondencia(e, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000005', 'Vacaciones') from rr;
+select pg_temp.soy('00000000-0000-4000-8000-000000000005');
+select pg_temp.afirma((select public.puede_gestionar_correspondencia(s) from rr), 'el nuevo responsable continúa la respuesta');
+select public.anular_correspondencia(s, 'Fin de la prueba') from rr;
+select public.repartir_correspondencia(e, '00000000-0000-4000-9000-000000000003', '00000000-0000-4000-8000-000000000006', 'Competencia') from rr;
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select public.repartir_correspondencia(e, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', 'Devuelta') from rr;
+select public.cerrar_correspondencia(e, 'Fin de la prueba') from rr;
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
 -- Un proyecto anterior a la 0024 recibe su número al enviarse.
 reset role;
 insert into public.correspondencia (sentido, es_proyecto, estado, tipo, remitente, destinatario, asunto, oficina_id, creado_por, creado_por_nombre, drive_file_id, archivo_sha256)
@@ -216,7 +244,7 @@ select pg_temp.falla($$select public.crear_planilla_correspondencia(array[a, b])
 select pg_temp.falla($$select public.crear_planilla_correspondencia('{}')$$, 'al menos una');
 select public.marcar_recibido_correspondencia(b, true) from q;
 update q set pl = public.crear_planilla_correspondencia(array[a, b, a]);
-select pg_temp.afirma((select numero from public.correspondencia_planillas, q where id = pl) ~ '^P-\d{4}-0001$', 'número de planilla');
+select pg_temp.afirma((select numero from public.correspondencia_planillas, q where id = pl) ~ '^P-\d{4}-0002$', 'número de planilla');
 select pg_temp.falla($$select public.crear_planilla_correspondencia(array[a]) from q$$, 'ya no está pendiente');
 select pg_temp.falla($$select public.marcar_recibido_correspondencia(a, false) from q$$, 'ya está en una planilla');
 select pg_temp.falla($$select public.adjuntar_planilla_correspondencia(pl, 'pl-f1', null, 'P.pdf', repeat('e', 64)) from q$$, 'todas las entregas');

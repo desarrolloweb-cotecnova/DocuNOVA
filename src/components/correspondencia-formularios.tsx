@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,7 +75,19 @@ export function FormAccion({
         const form = e.currentTarget;
         const datos = new FormData(form);
         iniciar(async () => {
-          const r = await accion(INICIAL, datos);
+          let r: ResultadoCorrespondencia;
+          try {
+            r = await accion(INICIAL, datos);
+          } catch (error) {
+            unstable_rethrow(error);
+            setEstado({
+              ok: false,
+              mensaje: abrir
+                ? "Se perdió la conexión. Revisa si quedó guardada antes de repetir."
+                : "Se perdió la conexión. Actualiza la página antes de repetir.",
+            });
+            return;
+          }
           setEstado(r);
           if (!r.ok) return;
           if (limpiar) form.reset();
@@ -237,6 +249,9 @@ export function FormRadicar({
         datos.delete("archivo");
         setPending(true);
         setEstado(INICIAL);
+        // Radicada, el botón sigue inactivo hasta que se abre la comunicación:
+        // un segundo clic gastaría otro número.
+        let abriendo = false;
         try {
           const r = await radicar(INICIAL, datos);
           if (r.ok && archivo) {
@@ -251,16 +266,19 @@ export function FormRadicar({
               return;
             }
           }
-          if (r.ok) router.push(`/correspondencia/${r.id}`);
-          else setEstado(r);
-        } catch {
+          if (r.ok) {
+            abriendo = true;
+            router.push(`/correspondencia/${r.id}`);
+          } else setEstado(r);
+        } catch (error) {
+          unstable_rethrow(error);
           setEstado({
             ok: false,
             mensaje:
               "Se perdió la conexión. Revisa la bandeja antes de radicar de nuevo.",
           });
         } finally {
-          setPending(false);
+          setPending(abriendo);
           setProgreso(null);
         }
       }}

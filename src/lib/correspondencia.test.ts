@@ -77,11 +77,16 @@ describe("correspondencia", () => {
     );
   });
 
-  it("estampa solo salidas y respuestas ya radicadas", () => {
-    const radicado = "S-2026-000001";
-    expect(llevaEstampado({ es_proyecto: true, radicado })).toBe(true);
-    expect(llevaEstampado({ es_proyecto: true, radicado: null })).toBe(false);
-    expect(llevaEstampado({ es_proyecto: false, radicado })).toBe(false);
+  it("estampa solo salidas y respuestas radicadas y vigentes", () => {
+    const c = {
+      es_proyecto: true,
+      radicado: "S-2026-000001",
+      estado: "enviada" as const,
+    };
+    expect(llevaEstampado(c)).toBe(true);
+    expect(llevaEstampado({ ...c, radicado: null })).toBe(false);
+    expect(llevaEstampado({ ...c, es_proyecto: false })).toBe(false);
+    expect(llevaEstampado({ ...c, estado: "anulada" })).toBe(false);
   });
 
   it("neutraliza los caracteres de filtro en la búsqueda", () => {

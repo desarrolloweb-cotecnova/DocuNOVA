@@ -3,7 +3,8 @@
 - **Estado:** Etapas 1 a 4 implementadas en la rama
   `mejoras/correspondencia-mensajeria`; migración 0021 aplicada el 2026-12-28;
   migración 0022 aplicada el 2026-12-28; migración 0023
-  aplicada. Etapa 5 implementada; migración 0024 aplicada el 2026-12-29
+  aplicada. Etapa 5 implementada; migración 0024 aplicada el 2026-12-29.
+  Etapa 6 implementada; migración 0025 aplicada el 2026-12-29
 - **Fecha:** 2026-12
 - **Depende de:** 008-correspondencia (se amplía, no se reemplaza)
 - **Referencia:** «Software de Ventanilla Única. Guía para la gestión de
@@ -204,6 +205,22 @@ Migración `0024_correspondencia_salidas.sql` (solo funciones). Sigue el manual
 - **CA-26.** Una salida entra en una planilla de entrega después de enviarse.
 - **CA-27.** La copia con el número estampado (CA-6) queda como ayuda para un PDF
   que no lo lleve.
+
+### Etapa 6 — Correcciones del flujo (migración)
+
+Migración `0025_correspondencia_correcciones.sql` (solo funciones).
+
+- **CA-28.** Al reasignar una comunicación **con respuesta en curso** dentro de la
+  misma oficina, la respuesta pasa también al nuevo responsable. A otra oficina
+  no se puede reasignar hasta enviar o anular la respuesta, que ya tiene número y
+  sale en nombre de la oficina que la radicó.
+- **CA-29.** Corregir una salida radicada deja en la bitácora el valor anterior y
+  el nuevo de cada dato, como en las entradas.
+- **CA-30.** La fecha de recibido de una salida no puede ser anterior a su envío.
+- Una salida devuelta no vuelve a aprobación hasta reemplazar el PDF o corregir
+  los datos (CA-25).
+- Un doble clic no radica dos veces, un corte de conexión pide revisar la bandeja
+  antes de repetir, y una salida anulada no ofrece la copia estampada.
 
 No se registra «requiere copia»: en el manual es una recomendación para imprimir
 (anexo D), no un campo del formulario ni de la consulta.
