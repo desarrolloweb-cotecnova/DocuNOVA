@@ -23,7 +23,8 @@ con bitácora inalterable (constitución, principio 6).
 - **CA-2.** Un registro no puede tener dos flujos en curso ni volver a enviarse
   si ya fue aprobado. Si se rechaza, puede enviarse de nuevo.
 - **CA-3.** Solo el **aprobador en turno** decide su paso; cualquier otro
-  intento falla en la base de datos (función `SECURITY DEFINER`).
+  intento falla en la base de datos (función `SECURITY DEFINER`). En modo «Ver
+  como» no se puede decidir: la firma es de su titular.
 - **CA-4.** Al **aprobar** se crea una **firma electrónica simple**: firmante,
   rol, fecha/hora, IP y hash SHA-256 del contenido. El flujo avanza; al aprobar
   el último paso la solicitud queda `aprobada` y el registro `completado`.
@@ -31,7 +32,8 @@ con bitácora inalterable (constitución, principio 6).
   `rechazada` y el flujo termina.
 - **CA-6.** El hash lo calcula la base de datos: SHA-256 del archivo (tomado de
   Drive al cargarlo) o de las respuestas del formulario. Con un flujo en curso o
-  aprobado, el contenido del registro no puede modificarse.
+  aprobado, el contenido del registro no puede modificarse, ni su documento ni
+  su estado: el flujo lo completa al aprobarse (migración 0026).
 - **CA-7.** Firmas y bitácora son **append-only**: sin UPDATE ni DELETE.
 - **CA-8.** Cada aprobador recibe una notificación cuando es su turno; el autor,
   cuando se aprueba o rechaza.

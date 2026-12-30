@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import type { EstadoRegistro } from "@/lib/tipos";
+import type { CampoFormulario, EstadoRegistro } from "@/lib/tipos";
 
 /** Registro con el nombre de su documento y oficina. */
 export type RegistroListado = {
@@ -89,6 +89,8 @@ export type RegistroDeDocumento = {
   drive_enlace: string | null;
   archivo_nombre: string | null;
   datos_formulario: Record<string, unknown>;
+  /** Preguntas tal como estaban al diligenciar. */
+  formulario_campos: CampoFormulario[];
 };
 
 export async function listRegistrosPorDocumento(
@@ -98,7 +100,7 @@ export async function listRegistrosPorDocumento(
   const { data } = await supabase
     .from("registros")
     .select(
-      "id, usuario_id, estado, creado_en, cargado_por_nombre, drive_enlace, archivo_nombre, datos_formulario",
+      "id, usuario_id, estado, creado_en, cargado_por_nombre, drive_enlace, archivo_nombre, datos_formulario, formulario_campos",
     )
     .eq("documento_id", documentoId)
     .order("creado_en", { ascending: false });

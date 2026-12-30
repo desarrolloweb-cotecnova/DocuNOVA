@@ -121,7 +121,6 @@ export default async function DiligenciarDocumentoPage({
         <CardContent>
           <Diligenciados
             registros={registros}
-            campos={doc.campos_formulario}
             flujos={flujos}
             usuarios={usuarios}
             miId={perfil?.usuario_id ?? null}

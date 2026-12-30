@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireAuth } from "@/lib/auth/guard";
+import { esSesionImpersonada } from "@/lib/auth/impersonacion";
 import { emitirNotificaciones } from "@/lib/notificaciones-server";
 
 export type ResultadoFlujo = { ok: boolean; mensaje: string };
@@ -69,7 +70,11 @@ export async function decidirAprobacion(
   _prev: ResultadoFlujo,
   formData: FormData,
 ): Promise<ResultadoFlujo> {
-  const { supabase } = await requireAuth();
+  const { supabase, user } = await requireAuth();
+  // Una firma debe ser de su titular, no de un administrador en "Ver como".
+  if (await esSesionImpersonada(user.id)) {
+    return { ok: false, mensaje: 'No se puede firmar en modo "Ver como".' };
+  }
   const solicitudId = str(formData.get("solicitud_id"));
   const aprobar = str(formData.get("decision")) === "aprobar";
   const cabeceras = await headers();

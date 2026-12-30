@@ -63,7 +63,8 @@ describe("helpers de roles", () => {
     expect(puedeVerModulo("gestor", "/trd")).toBe(true);
     expect(puedeVerModulo("gestor", "/dependencias")).toBe(false);
     expect(puedeVerModulo("gestor", "/configuracion")).toBe(false);
-    // colaborador: Registros y Consulta.
+    // colaborador: Documentos (para diligenciar), Registros y Consulta.
+    expect(puedeVerModulo("colaborador", "/documentos")).toBe(true);
     expect(puedeVerModulo("colaborador", "/registros")).toBe(true);
     expect(puedeVerModulo("colaborador", "/trd")).toBe(false);
     // consulta: solo Consulta.

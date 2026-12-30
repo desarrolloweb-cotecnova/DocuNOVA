@@ -38,7 +38,8 @@ export default async function DisenarFormularioPage({
           <CardTitle className="text-base">Formulario: {doc.nombre}</CardTitle>
           <p className="text-xs text-muted-foreground">
             Define los campos que diligenciará el usuario. Las respuestas se
-            guardan en DocuNOVA, no en Drive.
+            guardan en DocuNOVA, no en Drive. Los cambios aplican a lo que se
+            diligencie desde ahora; lo ya respondido conserva sus preguntas.
           </p>
         </CardHeader>
         <CardContent>

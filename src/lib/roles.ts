@@ -130,6 +130,8 @@ const MODULOS_POR_ROL: Record<Role, string[]> = {
   ],
   colaborador: [
     "/dashboard",
+    // Para adjuntar y diligenciar; crear o editar documentos exige elabora().
+    "/documentos",
     "/registros",
     "/consulta",
     "/correspondencia",

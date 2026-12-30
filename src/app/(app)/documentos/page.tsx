@@ -305,9 +305,15 @@ export default async function DocumentosPage({
                                 <input type="hidden" name="id" value={d.id} />
                                 <SubmitIcon
                                   aria-label="Eliminar documento"
+                                  disabled={diligenciados.has(d.id)}
+                                  title={
+                                    diligenciados.has(d.id)
+                                      ? "Tiene registros diligenciados: archívalo en lugar de eliminarlo."
+                                      : undefined
+                                  }
                                   confirmar={`¿Eliminar el documento "${d.nombre}"? Esta acción no se puede deshacer.`}
                                   exito="Documento eliminado."
-                                  className="text-muted-foreground hover:text-destructive"
+                                  className="text-muted-foreground enabled:hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
                                 >
                                   <Trash2 className="size-4" />
                                 </SubmitIcon>

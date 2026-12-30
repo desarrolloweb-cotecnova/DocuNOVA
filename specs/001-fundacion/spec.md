@@ -76,7 +76,8 @@ notificaciones.
 - **CA-G9.** La navegación muestra los módulos según el rol: superadmin y rector
   ven todos; administrador todos menos Configuración (donde solo ve la pestaña
   de Componentes de Memoria Corporativa); gestor solo TRD, Documentos,
-  Registros y Consulta; colaborador solo Registros y Consulta; consulta solo
+  Registros y Consulta; colaborador solo Documentos (para
+  diligenciar), Registros y Consulta; consulta solo
   Consulta. El Panel de inicio queda disponible para todo rol activo.
 
 ### TRD

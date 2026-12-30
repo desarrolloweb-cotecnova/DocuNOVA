@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireCapacidad } from "@/lib/auth/roles-server";
 import { creaRegistros } from "@/lib/roles";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   emitirNotificaciones,
   getResponsablesIds,
@@ -159,7 +160,12 @@ export async function registrarCargaRegistro(
     return { ok: false, mensaje: "El archivo no cumple las condiciones." };
   }
 
-  const { error } = await supabase.from("registros").insert({
+  // Con la clave de servicio: el usuario no puede escribir los datos del archivo
+  // por su cuenta (0027). El permiso y la carpeta ya se comprobaron arriba.
+  const cliente = process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? createAdminClient()
+    : supabase;
+  const { error } = await cliente.from("registros").insert({
     documento_id: doc.id,
     usuario_id: user!.id,
     oficina_id: doc.oficina_id,

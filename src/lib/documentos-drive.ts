@@ -1,6 +1,10 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
-import { asegurarCarpeta, asegurarRutaCarpetas } from "@/lib/drive";
+import {
+  asegurarCarpeta,
+  asegurarRutaCarpetas,
+  obtenerArchivo,
+} from "@/lib/drive";
 import type { CampoFormulario, TipoDocumento } from "@/lib/tipos";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -35,13 +39,17 @@ export async function documentoParaCarga(
 /**
  * Carpeta de Drive del documento: `Proceso / Oficina / Documento` (CA-5). Se
  * crea en la primera carga y se guarda en el documento si el usuario puede
- * editarlo; si no (RLS), se vuelve a resolver por nombre la próxima vez.
+ * editarlo; si no (RLS), se vuelve a resolver por nombre la próxima vez. Si la
+ * guardada está en la papelera se crea otra: Drive borraría lo que se suba ahí.
  */
 export async function carpetaDelDocumento(
   supabase: Supabase,
   doc: DocumentoCarga,
 ): Promise<string> {
-  if (doc.drive_carpeta_id) return doc.drive_carpeta_id;
+  if (doc.drive_carpeta_id) {
+    const guardada = await obtenerArchivo(doc.drive_carpeta_id);
+    if (guardada && !guardada.enPapelera) return guardada.id;
+  }
   const carpeta = await asegurarRutaCarpetas([
     "Documentos",
     doc.oficinas?.unidades?.nombre ?? "Sin proceso",

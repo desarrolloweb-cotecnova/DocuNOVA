@@ -44,6 +44,17 @@ electrónica simple** de la spec 004.
   usuario que cargó y fecha (trazabilidad).
 - **CA-7.** RLS: las reglas de lectura/escritura de `documentos` y `registros`
   (0003) se mantienen; el rol `consulta` no puede cargar.
+- **CA-8.** Un documento **con registros no se elimina**: se archiva. Borrarlo
+  destruiría lo diligenciado.
+- **CA-9.** Cada registro conserva las **preguntas que respondió**. Cambiar los
+  campos de un formulario solo afecta a lo que se diligencie después.
+- **CA-10.** Los datos del archivo de Drive de un registro los escribe solo el
+  servidor, tras comprobar que está en la carpeta del documento.
+- **CA-11.** Si la carpeta de un documento está en la papelera de Drive, la
+  siguiente carga crea otra: nada nuevo queda en la papelera.
+
+CA-8 y CA-9: migración `0026_documentos_correcciones.sql`. CA-10: migración
+`0027_registros_permisos.sql`, que se aplica **después** de publicar.
 
 ## 4. Modelo de datos (propuesta)
 

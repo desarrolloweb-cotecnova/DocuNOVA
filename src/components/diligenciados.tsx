@@ -3,7 +3,6 @@ import {
   ESTADO_REGISTRO_LABELS,
   ESTADO_SOLICITUD_LABELS,
   labelDe,
-  type CampoFormulario,
 } from "@/lib/tipos";
 import { fechaHora } from "@/lib/fechas";
 import type { RegistroDeDocumento } from "@/services/registros";
@@ -78,14 +77,12 @@ function valorLegible(v: unknown): string {
 /** Lo diligenciado o adjuntado en un documento: quién, cuándo y qué. */
 export function Diligenciados({
   registros,
-  campos,
   flujos,
   usuarios,
   miId,
   esAdmin,
 }: {
   registros: RegistroDeDocumento[];
-  campos: CampoFormulario[];
   flujos: Map<string, FlujoRegistro>;
   usuarios: { id: string; nombre: string }[];
   miId: string | null;
@@ -128,13 +125,13 @@ export function Diligenciados({
               <ExternalLink className="size-4" />
               {r.archivo_nombre ?? "Ver archivo"}
             </a>
-          ) : campos.length > 0 ? (
+          ) : r.formulario_campos.length > 0 ? (
             <details>
               <summary className="cursor-pointer text-primary">
                 Ver respuestas
               </summary>
               <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[12rem_1fr]">
-                {campos.map((c) => (
+                {r.formulario_campos.map((c) => (
                   <div key={c.id} className="contents">
                     <dt className="text-muted-foreground">{c.etiqueta}</dt>
                     <dd>{valorLegible(r.datos_formulario[c.id])}</dd>

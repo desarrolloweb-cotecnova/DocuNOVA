@@ -41,6 +41,8 @@ export type DriveArchivo = {
   parents: string[];
   /** SHA-256 del contenido calculado por Drive (base del hash de la firma). */
   sha256: string | null;
+  /** Está en la papelera, o dentro de una carpeta que lo está. */
+  enPapelera: boolean;
 };
 
 type Config = { folderId: string } & (
@@ -294,7 +296,7 @@ export async function obtenerArchivo(
 ): Promise<DriveArchivo | null> {
   const res = await fetch(
     `${API}/files/${encodeURIComponent(fileId)}` +
-      "?supportsAllDrives=true&fields=id,name,mimeType,size,webViewLink,parents,sha256Checksum",
+      "?supportsAllDrives=true&fields=id,name,mimeType,size,webViewLink,parents,sha256Checksum,trashed",
     { headers: { authorization: `Bearer ${await accessToken()}` } },
   );
   if (!res.ok) return null;
@@ -306,6 +308,7 @@ export async function obtenerArchivo(
     webViewLink?: string;
     parents?: string[];
     sha256Checksum?: string;
+    trashed?: boolean;
   };
   return {
     id: d.id,
@@ -315,6 +318,7 @@ export async function obtenerArchivo(
     webViewLink: d.webViewLink ?? null,
     parents: d.parents ?? [],
     sha256: d.sha256Checksum ?? null,
+    enPapelera: d.trashed ?? false,
   };
 }
 
