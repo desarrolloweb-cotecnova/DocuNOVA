@@ -59,6 +59,7 @@ electrónica simple** de la spec 004.
 - **CA-13.** Crear y editar se hacen en una **ventana emergente** con el nombre,
   los tres tipos y, en el formulario electrónico, sus campos. Con registros
   diligenciados el **tipo no cambia**; el nombre y los campos sí.
+  Al guardar, la página lleva hasta el documento en la tabla y lo resalta.
 
 CA-8 y CA-9: migración `0026_documentos_correcciones.sql`. CA-10: migración
 `0027_registros_permisos.sql`, que se aplica **después** de publicar.

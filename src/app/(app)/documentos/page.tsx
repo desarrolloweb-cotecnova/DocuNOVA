@@ -196,7 +196,7 @@ export default async function DocumentosPage({
                   </thead>
                   <tbody className="divide-y">
                     {documentos.map((d) => (
-                      <tr key={d.id}>
+                      <tr key={d.id} id={`documento-${d.id}`}>
                         <td className="py-3">
                           <p className="font-medium">{d.nombre}</p>
                           <p className="text-xs text-muted-foreground">

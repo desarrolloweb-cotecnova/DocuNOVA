@@ -191,7 +191,7 @@ function leerDefinicion(formData: FormData):
 export async function crearDocumento(
   _prev: { ok: boolean; mensaje: string },
   formData: FormData,
-): Promise<{ ok: boolean; mensaje: string }> {
+): Promise<{ ok: boolean; mensaje: string; id?: string }> {
   let supabase: Awaited<ReturnType<typeof requireCapacidad>>;
   try {
     supabase = await requireCapacidad(elabora);
@@ -217,18 +217,23 @@ export async function crearDocumento(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { error } = await supabase.from("documentos").insert({
-    oficina_id: str(formData.get("oficina_id")),
-    serie_id: str(formData.get("serie_id")),
-    nombre,
-    tipo,
-    campos_formulario: campos,
-    creado_por: user?.id ?? null,
-  });
+  const { data: creado, error } = await supabase
+    .from("documentos")
+    .insert({
+      oficina_id: str(formData.get("oficina_id")),
+      serie_id: str(formData.get("serie_id")),
+      nombre,
+      tipo,
+      campos_formulario: campos,
+      creado_por: user?.id ?? null,
+    })
+    .select("id")
+    .single();
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath("/documentos");
   return {
     ok: true,
+    id: creado.id,
     mensaje:
       tipo === "formato"
         ? "Documento creado. Ahora sube la plantilla con «Subir plantilla»."

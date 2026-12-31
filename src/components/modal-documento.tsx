@@ -37,6 +37,31 @@ type DocumentoEditable = Pick<
   "id" | "nombre" | "tipo" | "campos_formulario"
 >;
 
+/**
+ * Lleva hasta el documento en la tabla y lo resalta. Tras crear, la fila tarda
+ * un momento en aparecer: se busca hasta 5 segundos.
+ */
+function irADocumento(id: string) {
+  let intentos = 0;
+  const reloj = setInterval(() => {
+    const fila = document.getElementById(`documento-${id}`);
+    if (fila || ++intentos >= 25) clearInterval(reloj);
+    if (!fila) return;
+    fila.scrollIntoView({ behavior: "smooth", block: "center" });
+    fila.animate(
+      [
+        { backgroundColor: "color-mix(in oklch, var(--primary) 25%, white)" },
+        {
+          backgroundColor: "color-mix(in oklch, var(--primary) 25%, white)",
+          offset: 0.7,
+        },
+        { backgroundColor: "transparent" },
+      ],
+      3500,
+    );
+  }, 200);
+}
+
 /** Botón «Agregar documento» de un tipo documental: abre la ventana de creación. */
 export function BotonCrearDocumento({
   oficinaId,
@@ -139,26 +164,29 @@ function ModalDocumento({
       ref={ref}
       aria-label={titulo}
       onClose={onCerrar}
-      className="m-auto max-h-[90dvh] w-[min(94vw,40rem)] overflow-y-auto rounded-lg border bg-card p-5 text-left text-card-foreground shadow-lg backdrop:bg-black/50"
+      className="m-auto max-h-[90dvh] w-[min(94vw,44rem)] overflow-hidden rounded-lg border bg-card text-left text-card-foreground shadow-lg backdrop:bg-black/50"
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const datos = new FormData(e.currentTarget);
           iniciar(async () => {
-            const guardar = documento ? editarDocumento : crearDocumento;
-            const r = await guardar({ ok: false, mensaje: "" }, datos);
+            const previo = { ok: false, mensaje: "" };
+            const r = documento
+              ? { ...(await editarDocumento(previo, datos)), id: documento.id }
+              : await crearDocumento(previo, datos);
             if (!r.ok) {
               setError(r.mensaje);
               return;
             }
             mostrar(r.mensaje);
             onCerrar();
+            if (r.id) irADocumento(r.id);
           });
         }}
-        className="flex flex-col gap-4"
+        className="flex max-h-[90dvh] flex-col"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-3 border-b px-5 py-3">
           <div>
             <h2 className="font-semibold">{titulo}</h2>
             {subtitulo && (
@@ -175,87 +203,102 @@ function ModalDocumento({
           </button>
         </div>
 
-        {Object.entries(ocultos).map(([nombre, valor]) => (
-          <input key={nombre} type="hidden" name={nombre} value={valor} />
-        ))}
-        <input type="hidden" name="tipo" value={tipo} />
-        <input
-          type="hidden"
-          name="campos"
-          value={JSON.stringify(aDefinicion(filas))}
-        />
-
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="documento-nombre">Nombre</Label>
-          <Input
-            id="documento-nombre"
-            name="nombre"
-            defaultValue={documento?.nombre}
-            required
-            autoFocus
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 py-4">
+          {Object.entries(ocultos).map(([nombre, valor]) => (
+            <input key={nombre} type="hidden" name={nombre} value={valor} />
+          ))}
+          <input type="hidden" name="tipo" value={tipo} />
+          <input
+            type="hidden"
+            name="campos"
+            value={JSON.stringify(aDefinicion(filas))}
           />
+
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="documento-nombre">Nombre</Label>
+            <Input
+              id="documento-nombre"
+              name="nombre"
+              defaultValue={documento?.nombre}
+              required
+              autoFocus
+            />
+          </div>
+
+          <fieldset disabled={tipoBloqueado} className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-medium">
+              Tipo de documento
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {TIPOS_DOCUMENTO.map((t) => (
+                <label
+                  key={t}
+                  className="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60"
+                >
+                  <input
+                    type="radio"
+                    name="tipo_opcion"
+                    className="mt-1"
+                    checked={tipo === t}
+                    onChange={() => setTipo(t)}
+                  />
+                  <span>
+                    <span className="font-medium">
+                      {TIPO_DOCUMENTO_LABELS[t].split(" (")[0]}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {AYUDA[t]}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {tipoBloqueado && (
+              <p className="text-xs text-muted-foreground">
+                El tipo no se puede cambiar porque el documento ya tiene
+                registros diligenciados.
+              </p>
+            )}
+          </fieldset>
+
+          {tipo === "formulario_electronico" && (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">
+                Campos del formulario{filas.length > 0 && ` (${filas.length})`}
+              </p>
+              <EditorCampos filas={filas} setFilas={setFilas} />
+            </div>
+          )}
         </div>
 
-        <fieldset disabled={tipoBloqueado} className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium">
-            Tipo de documento
-          </legend>
-          {TIPOS_DOCUMENTO.map((t) => (
-            <label
-              key={t}
-              className="flex cursor-pointer items-start gap-2 rounded-md border p-3 text-sm has-checked:border-primary has-checked:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60"
+        <div className="flex flex-col gap-2 border-t px-5 py-3">
+          {error && (
+            <p
+              role="alert"
+              className="flex items-center gap-1.5 text-sm text-destructive"
             >
-              <input
-                type="radio"
-                name="tipo_opcion"
-                className="mt-1"
-                checked={tipo === t}
-                onChange={() => setTipo(t)}
-              />
-              <span>
-                <span className="font-medium">{TIPO_DOCUMENTO_LABELS[t]}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {AYUDA[t]}
-                </span>
-              </span>
-            </label>
-          ))}
-          {tipoBloqueado && (
-            <p className="text-xs text-muted-foreground">
-              El tipo no se puede cambiar porque el documento ya tiene registros
-              diligenciados.
+              <AlertCircle className="size-4 shrink-0" />
+              {error}
             </p>
           )}
-        </fieldset>
 
-        {tipo === "formulario_electronico" && (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium">Campos del formulario</p>
-            <EditorCampos filas={filas} setFilas={setFilas} />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onCerrar}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" size="sm" disabled={pending}>
+              {pending
+                ? "Guardando…"
+                : documento
+                  ? "Guardar cambios"
+                  : "Crear documento"}
+            </Button>
           </div>
-        )}
-
-        {error && (
-          <p
-            role="alert"
-            className="flex items-center gap-1.5 text-sm text-destructive"
-          >
-            <AlertCircle className="size-4 shrink-0" />
-            {error}
-          </p>
-        )}
-
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onCerrar}>
-            Cancelar
-          </Button>
-          <Button type="submit" size="sm" disabled={pending}>
-            {pending
-              ? "Guardando…"
-              : documento
-                ? "Guardar cambios"
-                : "Crear documento"}
-          </Button>
         </div>
       </form>
     </dialog>

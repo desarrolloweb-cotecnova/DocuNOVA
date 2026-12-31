@@ -24,9 +24,27 @@ describe("ventana de documento", () => {
   it("crea un formulario electrónico con sus campos y se cierra", async () => {
     crearDocumento
       .mockResolvedValueOnce({ ok: false, mensaje: "Sin conexión" })
-      .mockResolvedValueOnce({ ok: true, mensaje: "Documento creado." });
+      .mockResolvedValueOnce({
+        ok: true,
+        mensaje: "Documento creado.",
+        id: "n",
+      });
+    const irA = vi.fn();
     render(
-      <BotonCrearDocumento oficinaId="o" serieId="s" serieNombre="1 · Actas" />,
+      <>
+        <div
+          id="documento-n"
+          ref={(fila) => {
+            if (fila)
+              Object.assign(fila, { scrollIntoView: irA, animate() {} });
+          }}
+        />
+        <BotonCrearDocumento
+          oficinaId="o"
+          serieId="s"
+          serieNombre="1 · Actas"
+        />
+      </>,
     );
     await userEvent.click(screen.getByText("Agregar documento"));
     expect(screen.getAllByRole("radio")).toHaveLength(3);
@@ -37,7 +55,15 @@ describe("ventana de documento", () => {
       screen.getByRole("radio", { name: /Formulario electrónico/ }),
     );
     await userEvent.click(screen.getByText("Agregar campo"));
-    await userEvent.type(screen.getByLabelText("Etiqueta del campo"), "Edad");
+    // Enter agrega el siguiente campo y deja solo ese abierto.
+    await userEvent.type(
+      screen.getByLabelText("Etiqueta del campo"),
+      "Edad{Enter}",
+    );
+    expect(screen.getAllByLabelText("Etiqueta del campo")).toHaveLength(1);
+    expect(screen.getByText("1. Edad")).toBeInTheDocument();
+    expect(crearDocumento).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Etiqueta del campo"), "Sede");
     await userEvent.click(
       screen.getByRole("button", { name: "Crear documento" }),
     );
@@ -50,10 +76,15 @@ describe("ventana de documento", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
+    await waitFor(() => expect(irA).toHaveBeenCalledOnce());
     const datos = crearDocumento.mock.calls[1][1] as FormData;
     expect(datos.get("serie_id")).toBe("s");
     expect(datos.get("tipo")).toBe("formulario_electronico");
-    expect(JSON.parse(String(datos.get("campos")))[0].etiqueta).toBe("Edad");
+    const campos = JSON.parse(String(datos.get("campos")));
+    expect(campos.map((c: { etiqueta: string }) => c.etiqueta)).toEqual([
+      "Edad",
+      "Sede",
+    ]);
   });
 
   it("al editar con registros bloquea el tipo pero lo envía", async () => {
@@ -73,6 +104,8 @@ describe("ventana de documento", () => {
     );
     await userEvent.click(screen.getByLabelText("Editar Anticipo"));
     screen.getAllByRole("radio").forEach((r) => expect(r).toBeDisabled());
+    expect(screen.queryByLabelText("Etiqueta del campo")).toBeNull();
+    await userEvent.click(screen.getByText("1. Valor"));
     expect(screen.getByLabelText("Etiqueta del campo")).toHaveValue("Valor");
     await userEvent.click(
       screen.getByRole("button", { name: "Guardar cambios" }),
