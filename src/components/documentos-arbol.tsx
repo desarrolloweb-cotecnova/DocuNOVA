@@ -1,14 +1,14 @@
-import { Plus, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import { ESTADO_DOCUMENTO_LABELS, labelDe, type Serie } from "@/lib/tipos";
 import type { DocumentoListado } from "@/services/documentos";
 import { EtiquetaNivel } from "@/components/nivel-serie";
-import { FormNuevoDocumento } from "@/components/form-nuevo-documento";
+import { BotonCrearDocumento } from "@/components/modal-documento";
 
 /**
  * Árbol de la TRD (serie → subserie → tipo) del módulo de Documentos. Frente a
- * cada subserie y tipo ofrece «Agregar documento» para crear un documento ya
- * asociado a ese nodo. La creación solo se habilita si la TRD de la dependencia
- * está aprobada. Server Component (sin estado de cliente; <details> + <form>).
+ * cada tipo documental ofrece «Agregar documento» para crear un documento ya
+ * asociado a ese nodo; series y subseries solo listan los que tengan. La creación solo se habilita si la TRD de la dependencia
+ * está aprobada. Server Component; la ventana de creación es de cliente.
  */
 export function DocumentosArbol({
   oficinaId,
@@ -64,12 +64,7 @@ export function DocumentosArbol({
                   key={sub.id}
                   className="rounded-md border border-primary/25 bg-card"
                 >
-                  <NodoDoc
-                    unidad={sub}
-                    docs={docsDe(sub.id)}
-                    oficinaId={oficinaId}
-                    puedeCrear={puedeCrear}
-                  />
+                  <NodoDoc unidad={sub} docs={docsDe(sub.id)} />
 
                   <div className="space-y-2 border-t border-primary/20 bg-primary/[0.04] p-3 pl-6">
                     {tipos
@@ -133,13 +128,11 @@ function NodoDoc({
       )}
 
       {oficinaId && puedeCrear && (
-        <details className="text-sm">
-          <summary className="flex w-fit cursor-pointer items-center gap-1.5 text-xs font-medium text-primary hover:underline">
-            <Plus className="size-3.5" />
-            Agregar documento
-          </summary>
-          <FormNuevoDocumento oficinaId={oficinaId} serieId={unidad.id} />
-        </details>
+        <BotonCrearDocumento
+          oficinaId={oficinaId}
+          serieId={unidad.id}
+          serieNombre={`${unidad.codigo} · ${unidad.nombre}`}
+        />
       )}
     </div>
   );

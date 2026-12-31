@@ -52,6 +52,13 @@ electrónica simple** de la spec 004.
   servidor, tras comprobar que está en la carpeta del documento.
 - **CA-11.** Si la carpeta de un documento está en la papelera de Drive, la
   siguiente carga crea otra: nada nuevo queda en la papelera.
+- **CA-12.** En la web los documentos se crean **solo en un tipo documental** de
+  la TRD (no en series ni subseries) y **sin pedir código**. En la carga masiva
+  el código es opcional; sin él, se omite el documento si ya hay otro con el
+  mismo nombre en la misma serie.
+- **CA-13.** Crear y editar se hacen en una **ventana emergente** con el nombre,
+  los tres tipos y, en el formulario electrónico, sus campos. Con registros
+  diligenciados el **tipo no cambia**; el nombre y los campos sí.
 
 CA-8 y CA-9: migración `0026_documentos_correcciones.sql`. CA-10: migración
 `0027_registros_permisos.sql`, que se aplica **después** de publicar.

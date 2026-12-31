@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireCapacidad } from "@/lib/auth/roles-server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { apruebaTRD, elabora } from "@/lib/roles";
 import { leerFilas, textoONull } from "@/lib/excel";
 import { fallo, type ResultadoImport } from "@/lib/importacion";
@@ -153,9 +154,37 @@ export async function registrarPlantilla(
 function str(v: FormDataEntryValue | null): string {
   return typeof v === "string" ? v.trim() : "";
 }
-function nullable(v: FormDataEntryValue | null): string | null {
-  const s = str(v);
-  return s === "" ? null : s;
+
+/** Nombre, tipo y campos (solo del formulario electrónico) de un documento. */
+function leerDefinicion(formData: FormData):
+  | { ok: false; mensaje: string }
+  | {
+      ok: true;
+      nombre: string;
+      tipo: TipoDocumento;
+      campos: CampoFormulario[];
+    } {
+  const tipo = str(formData.get("tipo")) as TipoDocumento;
+  if (!TIPOS_DOCUMENTO.includes(tipo)) {
+    return { ok: false, mensaje: "Tipo de documento inválido." };
+  }
+  const nombre = str(formData.get("nombre"));
+  if (!nombre) return { ok: false, mensaje: "El nombre es obligatorio." };
+  if (tipo !== "formulario_electronico") {
+    return { ok: true, nombre, tipo, campos: [] };
+  }
+  let crudo: unknown;
+  try {
+    crudo = JSON.parse(str(formData.get("campos")) || "[]");
+  } catch {
+    return { ok: false, mensaje: "La definición del formulario no es válida." };
+  }
+  const campos = validarCampos(crudo);
+  if (!campos.ok) return campos;
+  if (campos.valor.length === 0) {
+    return { ok: false, mensaje: "Agrega al menos un campo al formulario." };
+  }
+  return { ok: true, nombre, tipo, campos: campos.valor };
 }
 
 /** Crea un documento (definición) en estado borrador. */
@@ -169,32 +198,20 @@ export async function crearDocumento(
   } catch {
     return { ok: false, mensaje: "No tienes permiso para crear documentos." };
   }
-  const tipo = str(formData.get("tipo")) as TipoDocumento;
-  if (!TIPOS_DOCUMENTO.includes(tipo)) {
-    return { ok: false, mensaje: "Tipo de documento inválido." };
-  }
-  if (!str(formData.get("nombre"))) {
-    return { ok: false, mensaje: "El nombre es obligatorio." };
-  }
-
-  // El formulario electrónico se crea con sus campos definidos en la web.
-  let campos: CampoFormulario[] = [];
-  if (tipo === "formulario_electronico") {
-    let crudo: unknown;
-    try {
-      crudo = JSON.parse(str(formData.get("campos")) || "[]");
-    } catch {
-      return {
-        ok: false,
-        mensaje: "La definición del formulario no es válida.",
-      };
-    }
-    const validacion = validarCampos(crudo);
-    if (!validacion.ok) return validacion;
-    if (validacion.valor.length === 0) {
-      return { ok: false, mensaje: "Agrega al menos un campo al formulario." };
-    }
-    campos = validacion.valor;
+  const definicion = leerDefinicion(formData);
+  if (!definicion.ok) return definicion;
+  const { nombre, tipo, campos } = definicion;
+  const { data: serie } = await supabase
+    .from("series")
+    .select("nivel")
+    .eq("id", str(formData.get("serie_id")))
+    .eq("oficina_id", str(formData.get("oficina_id")))
+    .maybeSingle();
+  if (serie?.nivel !== "tipo") {
+    return {
+      ok: false,
+      mensaje: "El documento debe crearse en un tipo documental de la TRD.",
+    };
   }
 
   const {
@@ -202,9 +219,8 @@ export async function crearDocumento(
   } = await supabase.auth.getUser();
   const { error } = await supabase.from("documentos").insert({
     oficina_id: str(formData.get("oficina_id")),
-    serie_id: nullable(formData.get("serie_id")),
-    codigo: nullable(formData.get("codigo")),
-    nombre: str(formData.get("nombre")),
+    serie_id: str(formData.get("serie_id")),
+    nombre,
     tipo,
     campos_formulario: campos,
     creado_por: user?.id ?? null,
@@ -220,8 +236,8 @@ export async function crearDocumento(
   };
 }
 
-/** Guarda la definición de campos de un formulario electrónico. */
-export async function guardarCamposFormulario(
+/** Edita nombre, tipo y campos. Con registros, el tipo ya no cambia. */
+export async function editarDocumento(
   _prev: { ok: boolean; mensaje: string },
   formData: FormData,
 ): Promise<{ ok: boolean; mensaje: string }> {
@@ -229,27 +245,53 @@ export async function guardarCamposFormulario(
   try {
     supabase = await requireCapacidad(elabora);
   } catch {
-    return { ok: false, mensaje: "No tienes permiso para editar formularios." };
+    return { ok: false, mensaje: "No tienes permiso para editar documentos." };
   }
-  let crudo: unknown;
-  try {
-    crudo = JSON.parse(str(formData.get("campos")) || "[]");
-  } catch {
-    return { ok: false, mensaje: "La definición del formulario no es válida." };
-  }
-  const campos = validarCampos(crudo);
-  if (!campos.ok) return campos;
+  const definicion = leerDefinicion(formData);
+  if (!definicion.ok) return definicion;
+  const { nombre, tipo, campos } = definicion;
 
   const id = str(formData.get("id"));
+  const { data: doc } = await supabase
+    .from("documentos")
+    .select("tipo")
+    .eq("id", id)
+    .maybeSingle();
+  if (!doc) return { ok: false, mensaje: "El documento no existe." };
+
+  if (doc.tipo !== tipo) {
+    // El gestor no ve por RLS los registros de otros: se cuentan con la clave
+    // de servicio.
+    const cliente = process.env.SUPABASE_SERVICE_ROLE_KEY
+      ? createAdminClient()
+      : supabase;
+    const { count, error } = await cliente
+      .from("registros")
+      .select("id", { count: "exact", head: true })
+      .eq("documento_id", id);
+    if (error) return { ok: false, mensaje: error.message };
+    if (count) {
+      return {
+        ok: false,
+        mensaje:
+          "El tipo no se puede cambiar: el documento ya tiene registros diligenciados.",
+      };
+    }
+  }
+
   const { error } = await supabase
     .from("documentos")
-    .update({ campos_formulario: campos.valor })
-    .eq("id", id)
-    .eq("tipo", "formulario_electronico");
+    .update({
+      nombre,
+      tipo,
+      ...(tipo === "formulario_electronico"
+        ? { campos_formulario: campos }
+        : {}),
+    })
+    .eq("id", id);
   if (error) return { ok: false, mensaje: error.message };
   revalidatePath("/documentos");
-  revalidatePath(`/documentos/formulario/${id}`);
-  return { ok: true, mensaje: "Formulario guardado." };
+  return { ok: true, mensaje: "Documento actualizado." };
 }
 
 /** Cambia el estado de un documento (activar/archivar) — solo aprobador. */
@@ -413,18 +455,26 @@ export async function importarDocumentos(
       };
 
       // Solo se agregan documentos nuevos: si el código ya existe en la oficina,
-      // se omite. Sin código no se puede deduplicar, así que se inserta.
+      // se omite. Los creados en la web no llevan código: se comparan por nombre
+      // dentro de la misma serie.
+      let busqueda = supabase
+        .from("documentos")
+        .select("id")
+        .eq("oficina_id", ofId);
       if (fila.codigo) {
-        const { data: existente } = await supabase
-          .from("documentos")
-          .select("id")
-          .eq("oficina_id", ofId)
-          .eq("codigo", fila.codigo)
-          .maybeSingle();
-        if (existente) {
-          omitidos++;
-          continue;
-        }
+        busqueda = busqueda.eq("codigo", fila.codigo);
+      } else {
+        busqueda = busqueda.eq("nombre", fila.nombre);
+        busqueda = serie_id
+          ? busqueda.eq("serie_id", serie_id)
+          : busqueda.is("serie_id", null);
+      }
+      const { data: existentes, error: errorBusqueda } =
+        await busqueda.limit(1);
+      if (errorBusqueda) throw new Error(errorBusqueda.message);
+      if (existentes.length > 0) {
+        omitidos++;
+        continue;
       }
       const { error } = await supabase.from("documentos").insert(fila);
       if (error) throw new Error(error.message);

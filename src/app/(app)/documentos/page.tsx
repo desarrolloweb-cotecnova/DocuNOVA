@@ -1,13 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  FilePen,
-  FileStack,
-  ListChecks,
-  PenLine,
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { FilePen, FileStack, PenLine, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/config";
 import {
@@ -39,6 +32,7 @@ import {
 import { FiltroDependencia } from "@/components/filtro-dependencia";
 import { ImportadorExcel } from "@/components/importador-excel";
 import { DocumentosArbol } from "@/components/documentos-arbol";
+import { BotonEditarDocumento } from "@/components/modal-documento";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SubmitButton, SubmitIcon } from "@/components/ui/submit-button";
 import {
@@ -155,7 +149,7 @@ export default async function DocumentosPage({
       {puedeAprobar && (
         <ImportadorExcel
           titulo="Carga masiva de documentos"
-          descripcion="Descarga la plantilla (trae los documentos actuales), edítala y súbela. Solo se agregan los documentos nuevos; los de código ya existente se omiten."
+          descripcion="Descarga la plantilla (trae los documentos actuales), edítala y súbela. Solo se agregan los documentos nuevos; los que ya existen (mismo código o, sin código, mismo nombre y serie) se omiten."
           plantillaHref="/documentos/plantilla"
           accion={importarDocumentos}
         />
@@ -255,16 +249,6 @@ export default async function DocumentosPage({
                                 </Link>
                               </Button>
                             )}
-                            {puedeElaborar &&
-                              d.tipo === "formulario_electronico" && (
-                                <Link
-                                  href={`/documentos/formulario/${d.id}`}
-                                  className="flex items-center gap-1 text-sm text-primary hover:underline"
-                                >
-                                  <ListChecks className="size-4" />
-                                  Campos ({d.campos_formulario.length})
-                                </Link>
-                              )}
                             {puedeAprobar && d.estado !== "activo" && (
                               <form action={setEstadoDocumento}>
                                 <input type="hidden" name="id" value={d.id} />
@@ -299,6 +283,17 @@ export default async function DocumentosPage({
                                   Archivar
                                 </SubmitButton>
                               </form>
+                            )}
+                            {puedeElaborar && (
+                              <BotonEditarDocumento
+                                documento={{
+                                  id: d.id,
+                                  nombre: d.nombre,
+                                  tipo: d.tipo,
+                                  campos_formulario: d.campos_formulario,
+                                }}
+                                tieneRegistros={diligenciados.has(d.id)}
+                              />
                             )}
                             {puedeAprobar && (
                               <form action={eliminarDocumento}>

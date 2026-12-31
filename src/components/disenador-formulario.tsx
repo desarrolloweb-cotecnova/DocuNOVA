@@ -1,7 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
-import { Plus, Trash2, ArrowUp, CheckCircle2, AlertCircle } from "lucide-react";
+import { Plus, Trash2, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,7 +9,6 @@ import {
   type CampoFormulario,
   type TipoCampo,
 } from "@/lib/tipos";
-import { guardarCamposFormulario } from "@/app/(app)/documentos/actions";
 
 export type Fila = CampoFormulario & { opcionesTexto: string };
 
@@ -158,63 +156,5 @@ export function EditorCampos({
         </Button>
       </div>
     </div>
-  );
-}
-
-/** Editor de campos de un formulario electrónico ya creado (solo quien elabora). */
-export function DisenadorFormulario({
-  documentoId,
-  campos,
-}: {
-  documentoId: string;
-  campos: CampoFormulario[];
-}) {
-  const [filas, setFilas] = useState<Fila[]>(aFilas(campos));
-  const [estado, accion, pending] = useActionState(guardarCamposFormulario, {
-    ok: false,
-    mensaje: "",
-  });
-
-  return (
-    <form
-      // Con `action`, React 19 reinicia el formulario al terminar y los selects y
-      // casillas mostrarían valores distintos de los guardados.
-      onSubmit={(e) => {
-        e.preventDefault();
-        const datos = new FormData(e.currentTarget);
-        startTransition(() => accion(datos));
-      }}
-      className="flex flex-col gap-4"
-    >
-      <input type="hidden" name="id" value={documentoId} />
-      <input
-        type="hidden"
-        name="campos"
-        value={JSON.stringify(aDefinicion(filas))}
-      />
-
-      <EditorCampos filas={filas} setFilas={setFilas} />
-
-      <div>
-        <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Guardando…" : "Guardar formulario"}
-        </Button>
-      </div>
-
-      {estado.mensaje && (
-        <p
-          className={`flex items-center gap-1.5 text-sm ${
-            estado.ok ? "text-primary" : "text-destructive"
-          }`}
-        >
-          {estado.ok ? (
-            <CheckCircle2 className="size-4" />
-          ) : (
-            <AlertCircle className="size-4" />
-          )}
-          {estado.mensaje}
-        </p>
-      )}
-    </form>
   );
 }
