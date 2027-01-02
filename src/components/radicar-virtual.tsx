@@ -11,7 +11,7 @@ import { CopiarRadicado } from "@/components/copiar-radicado";
 import { Campo, CampoSelect } from "@/components/correspondencia-campos";
 import { Button } from "@/components/ui/button";
 import { fechaHora } from "@/lib/fechas";
-import { POLITICA_PRIVACIDAD } from "@/lib/institucion";
+import { LOGO_INSTITUCION, POLITICA_PRIVACIDAD } from "@/lib/institucion";
 import {
   ACEPTA,
   MAX_ARCHIVOS,
@@ -300,18 +300,14 @@ export function RadicarVirtual() {
         <span>
           Autorizo a Cotecnova a tratar mis datos personales para tramitar y
           responder esta comunicación, según su{" "}
-          {POLITICA_PRIVACIDAD ? (
-            <a
-              href={POLITICA_PRIVACIDAD}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-primary underline"
-            >
-              Política de Privacidad
-            </a>
-          ) : (
-            "Política de Privacidad"
-          )}
+          <a
+            href={POLITICA_PRIVACIDAD}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-primary underline"
+          >
+            Política de Privacidad
+          </a>
           .
         </span>
       </label>
@@ -350,6 +346,12 @@ function ComprobanteRadicado({
 }: Hecho & { otra: () => void }) {
   return (
     <div className="flex flex-col gap-5" role="status">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={LOGO_INSTITUCION}
+        alt=""
+        className="mx-auto hidden h-16 print:block"
+      />
       <p className="hidden text-center font-bold print:block">
         Corporación de Estudios Tecnológicos del Norte del Valle — Cotecnova
         <span className="block font-normal">

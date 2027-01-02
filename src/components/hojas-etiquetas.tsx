@@ -57,14 +57,14 @@ function Etiqueta({
       style={{ padding: `1.5mm ${MARGEN}mm`, lineHeight: 1.1 }}
     >
       <div className="flex items-center justify-between">
-        {ESCUDO ? (
-          // eslint-disable-next-line @next/next/no-img-element -- se imprime a tamaño real
-          <img src={ESCUDO} alt="Cotecnova" style={{ height: "4.5mm" }} />
-        ) : (
-          <span className="font-bold" style={{ fontSize: "2.5mm" }}>
-            COTECNOVA
-          </span>
-        )}
+        <span
+          className="flex items-center font-bold"
+          style={{ gap: "1mm", fontSize: "2.5mm" }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- se imprime a tamaño real */}
+          <img src={ESCUDO} alt="" style={{ height: "4.5mm" }} />
+          COTECNOVA
+        </span>
         <span style={{ fontSize: "1.9mm" }}>{copia}</span>
       </div>
       <p

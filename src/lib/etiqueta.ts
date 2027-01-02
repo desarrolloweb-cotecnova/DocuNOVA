@@ -12,11 +12,8 @@ export const HOJA = {
 export const NUMEROS_POR_HOJA = (HOJA.columnas * HOJA.filas) / 2;
 export const MAX_HOJAS = 20;
 
-/**
- * Ruta en `public/` del escudo de Cotecnova. Mientras sea null la etiqueta lleva
- * el nombre de la institución en su lugar.
- */
-export const ESCUDO: string | null = null;
+/** Escudo de Cotecnova, en `public/`. */
+export const ESCUDO = "/cotecnova-escudo.png";
 
 /** Posición de la primera etiqueta y separación entre ellas. */
 export type Ajuste = {

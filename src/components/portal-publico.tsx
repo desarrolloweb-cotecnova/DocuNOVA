@@ -44,17 +44,8 @@ export function PortalPublico({
         <div className="bg-white shadow-sm">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4">
             <a href={SITIO_WEB} aria-label="Cotecnova, página principal">
-              {LOGO_INSTITUCION ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={LOGO_INSTITUCION} alt="Cotecnova" className="h-14" />
-              ) : (
-                <span className="block text-2xl leading-tight font-extrabold text-primary">
-                  COTECNOVA
-                  <span className="block text-xs font-medium text-[#525252]">
-                    Corporación de Estudios Tecnológicos del Norte del Valle
-                  </span>
-                </span>
-              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={LOGO_INSTITUCION} alt="Cotecnova" className="h-14" />
             </a>
             <nav className="flex flex-wrap gap-x-6 gap-y-2 text-[#525252]">
               {ENLACES.map((e) => (
