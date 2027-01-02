@@ -1,10 +1,10 @@
 -- =============================================================================
--- DocuNOVA — 0029 Ventanilla virtual y orden de los radicados (spec 012)
+-- DocuNOVA — 0030 Ventanilla virtual y orden de los radicados (spec 012)
 -- 1. Las etiquetas se activan en orden: no se puede usar una si falta registrar
 --    (o anular) otra anterior de la misma dependencia.
 -- 2. Una persona sin usuario radica en línea con PDF e imágenes. Lo hace el
 --    servidor con la clave de servicio, después de comprobar los archivos.
--- Depende de 0028.
+-- Depende de 0029.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -25,7 +25,7 @@ begin
   return v;
 end $$;
 
--- Siguiente número de una serie. Mismo formato que en 0028.
+-- Siguiente número de una serie. Mismo formato que en 0029.
 create or replace function public.correspondencia_numero(
   p_sentido public.sentido_correspondencia, p_codigo text
 ) returns text
@@ -62,7 +62,7 @@ as $$
     public.correspondencia_codigo(p_oficina) || case when p_sentido = 'entrada' then 'D' else '' end)
 $$;
 
--- Igual que en 0028, con la serie propia de las etiquetas.
+-- Igual que en 0029, con la serie propia de las etiquetas.
 create or replace function public.generar_etiquetas_correspondencia(p_oficina uuid, p_hojas int)
 returns uuid
 language plpgsql security definer set search_path = public

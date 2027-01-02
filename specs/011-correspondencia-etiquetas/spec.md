@@ -1,6 +1,6 @@
 # Spec 011 — Correspondencia: etiquetas preimpresas y flujo simplificado
 
-- **Estado:** Implementada; falta aplicar la migración 0028 y calibrar la hoja en
+- **Estado:** Implementada; falta aplicar la migración 0029 y calibrar la hoja en
   la impresora real
 - **Fecha:** 2027-01
 - **Depende de:** 008-correspondencia, 010-correspondencia-mensajeria

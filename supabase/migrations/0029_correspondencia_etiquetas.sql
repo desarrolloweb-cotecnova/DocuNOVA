@@ -1,5 +1,5 @@
 -- =============================================================================
--- DocuNOVA — 0028 Correspondencia: etiquetas preimpresas (spec 011)
+-- DocuNOVA — 0029 Correspondencia: etiquetas preimpresas (spec 011)
 -- Los administradores generan etiquetas con número por dependencia; al radicar la
 -- entrada se activa la que se pegó. Consecutivos por dependencia, consulta
 -- pública de una entrada, cita de una salida, y fin de las internas, del PDF
@@ -807,7 +807,7 @@ $$;
 drop function public.correspondencia_siguiente_radicado(public.sentido_correspondencia);
 
 comment on table public.correspondencia_firmas is
-  'Histórico: desde 0028 las aprobaciones de correspondencia no llevan firma electrónica.';
+  'Histórico: desde 0029 las aprobaciones de correspondencia no llevan firma electrónica.';
 
 revoke all on function
   public.correspondencia_siguiente_radicado(public.sentido_correspondencia, uuid),

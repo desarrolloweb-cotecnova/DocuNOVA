@@ -297,7 +297,7 @@ export default async function CorrespondenciaPage({
 
       {error ? (
         <p className="text-sm text-destructive">
-          No se pudo cargar la correspondencia. Verifica que la migración 0028
+          No se pudo cargar la correspondencia. Verifica que la migración 0029
           esté aplicada en Supabase.
         </p>
       ) : filas.length === 0 ? (

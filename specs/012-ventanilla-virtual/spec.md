@@ -1,6 +1,6 @@
 # Spec 012 — Ventanilla virtual y orden de los radicados
 
-- **Estado:** Implementada; falta aplicar la migración 0029 y configurar el correo
+- **Estado:** Implementada; falta aplicar la migración 0030 y configurar el correo
 - **Fecha:** 2027-01
 - **Depende de:** 011-correspondencia-etiquetas, 007-tipos-documento-drive
 - **Modifica:** de la 011, CA-5, CA-7 y CA-8 (orden y serie de los números).

@@ -2,7 +2,7 @@
 
 ## 1. Requisitos
 
-1. Aplica las migraciones `0028` y `0029` en Supabase, en ese orden, y publica la
+1. Aplica las migraciones `0029` y `0030` en Supabase, en ese orden, y publica la
    aplicación enseguida.
 2. En Vercel → Settings → Environment Variables deben estar:
    - `SUPABASE_SERVICE_ROLE_KEY` y las variables de Google Drive
