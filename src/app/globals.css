@@ -166,3 +166,59 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Texto del acta de una reunión: igual en el editor, en pantalla e impreso. */
+.texto-acta {
+  overflow-wrap: anywhere;
+}
+.texto-acta p {
+  margin-block: 0.4rem;
+}
+.texto-acta ul,
+.texto-acta ol {
+  margin-block: 0.4rem;
+  padding-left: 1.5rem;
+}
+.texto-acta ul {
+  list-style: disc;
+}
+.texto-acta ol {
+  list-style: decimal;
+}
+.texto-acta a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+.texto-acta img {
+  max-width: 100%;
+  max-height: 20cm;
+  margin: 0.5rem auto;
+}
+.texto-acta .tableWrapper {
+  overflow-x: auto;
+}
+.texto-acta table {
+  width: 100%;
+  margin-block: 0.5rem;
+  border-collapse: collapse;
+}
+.texto-acta th,
+.texto-acta td {
+  min-width: 3rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid currentColor;
+  text-align: left;
+  vertical-align: top;
+}
+.texto-acta th {
+  background: var(--muted);
+}
+.texto-acta .ProseMirror {
+  min-height: 6rem;
+  padding: 0.5rem 0.75rem;
+  outline: none;
+}
+.texto-acta .ProseMirror-selectednode,
+.texto-acta .selectedCell {
+  outline: 2px solid var(--ring);
+}

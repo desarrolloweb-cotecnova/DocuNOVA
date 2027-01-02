@@ -74,7 +74,7 @@ const servidor = createServer(async (req, res) => {
   });
   res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
   res.end(
-    "Listo. DocuNOVA quedó autorizado para usar Drive. Puedes cerrar esta pestaña.",
+    "Listo. DocuNOVA quedó autorizado para usar Drive y Calendar. Puedes cerrar esta pestaña.",
   );
   terminar(0, "Autorización guardada en .env.local.");
 });
@@ -88,7 +88,9 @@ servidor.listen(0, "127.0.0.1", () => {
       client_id: cliente.client_id,
       redirect_uri: redireccion,
       response_type: "code",
-      scope: "https://www.googleapis.com/auth/drive",
+      // Drive para los archivos y Calendar para las reuniones (docs/CALENDAR.md).
+      scope:
+        "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/calendar.events",
       access_type: "offline",
       prompt: "consent",
       login_hint: "docunova@cotecnova.edu.co",

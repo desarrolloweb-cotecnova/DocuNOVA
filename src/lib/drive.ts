@@ -45,7 +45,7 @@ export type DriveArchivo = {
   enPapelera: boolean;
 };
 
-type Config = { folderId: string } & (
+type Credenciales =
   | {
       modo: "oauth";
       clientId: string;
@@ -57,18 +57,22 @@ type Config = { folderId: string } & (
       clientEmail: string;
       privateKey: string;
       subject: string | null;
-    }
-);
+    };
+type Config = { folderId: string } & Credenciales;
 
 function leerConfig(): Config | null {
   const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID?.trim();
-  if (!folderId) return null;
+  const credenciales = leerCredenciales();
+  return folderId && credenciales ? { folderId, ...credenciales } : null;
+}
 
+/** Credenciales de Google, compartidas por Drive y Calendar. */
+function leerCredenciales(): Credenciales | null {
   const clientId = process.env.GOOGLE_DRIVE_OAUTH_CLIENT_ID?.trim();
   const clientSecret = process.env.GOOGLE_DRIVE_OAUTH_CLIENT_SECRET?.trim();
   const refreshToken = process.env.GOOGLE_DRIVE_REFRESH_TOKEN?.trim();
   if (clientId && clientSecret && refreshToken) {
-    return { modo: "oauth", folderId, clientId, clientSecret, refreshToken };
+    return { modo: "oauth", clientId, clientSecret, refreshToken };
   }
 
   const clientEmail = process.env.GOOGLE_DRIVE_CLIENT_EMAIL?.trim();
@@ -80,11 +84,14 @@ function leerConfig(): Config | null {
   if (!clientEmail || !privateKey) return null;
   return {
     modo: "cuenta_servicio",
-    folderId,
     clientEmail,
     privateKey,
     subject: process.env.GOOGLE_DRIVE_SUBJECT?.trim() || null,
   };
+}
+
+export function credencialesGoogle(): boolean {
+  return leerCredenciales() !== null;
 }
 
 /** ¿Está configurado el Drive institucional como destino de los archivos? */
@@ -117,7 +124,11 @@ function base64url(valor: string | Buffer): string {
 }
 
 /** Cuerpo de la solicitud de token según el modo de autenticación. */
-function solicitudToken(cfg: Config, ahora: number): URLSearchParams {
+function solicitudToken(
+  cfg: Credenciales,
+  ahora: number,
+  scope: string,
+): URLSearchParams {
   if (cfg.modo === "oauth") {
     return new URLSearchParams({
       grant_type: "refresh_token",
@@ -130,7 +141,7 @@ function solicitudToken(cfg: Config, ahora: number): URLSearchParams {
   const cuerpo = base64url(
     JSON.stringify({
       iss: cfg.clientEmail,
-      scope: SCOPE,
+      scope,
       aud: TOKEN_URL,
       iat: ahora,
       exp: ahora + 3600,
@@ -150,17 +161,29 @@ function solicitudToken(cfg: Config, ahora: number): URLSearchParams {
   });
 }
 
-/** Token de acceso vigente, memorizado hasta poco antes de que expire. */
-let cache: { token: string; expiraEn: number } | null = null;
+/** Tokens de acceso vigentes por ámbito, hasta poco antes de que expiren. */
+const cache = new Map<string, { token: string; expiraEn: number }>();
 
-async function accessToken(): Promise<string> {
+function accessToken(): Promise<string> {
+  requerirConfig();
+  return tokenGoogle(SCOPE);
+}
+
+/**
+ * Cada ámbito se pide aparte: si a la cuenta de servicio solo le delegaron
+ * Drive, pedir también Calendar invalidaría el token completo.
+ */
+export async function tokenGoogle(scope: string): Promise<string> {
+  const cfg = leerCredenciales();
+  if (!cfg) throw new Error("Faltan las credenciales de Google.");
   const ahora = Math.floor(Date.now() / 1000);
-  if (cache && cache.expiraEn > ahora + 60) return cache.token;
+  const vigente = cache.get(scope);
+  if (vigente && vigente.expiraEn > ahora + 60) return vigente.token;
 
   const res = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: solicitudToken(requerirConfig(), ahora),
+    body: solicitudToken(cfg, ahora, scope),
   });
   const datos = (await res.json()) as {
     access_token?: string;
@@ -170,17 +193,17 @@ async function accessToken(): Promise<string> {
   };
   if (!res.ok || !datos.access_token) {
     throw new Error(
-      `Google rechazó las credenciales de Drive: ${
+      `Google rechazó las credenciales: ${
         datos.error_description ?? datos.error ?? res.status
       }`,
     );
   }
 
-  cache = {
+  cache.set(scope, {
     token: datos.access_token,
     expiraEn: ahora + (datos.expires_in ?? 3600),
-  };
-  return cache.token;
+  });
+  return datos.access_token;
 }
 
 /**

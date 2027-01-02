@@ -33,9 +33,20 @@ drop policy if exists "memoria_objetos_insert" on storage.objects;
 drop policy if exists "memoria_objetos_update" on storage.objects;
 drop policy if exists "memoria_objetos_delete" on storage.objects;
 drop policy if exists "memoria_objetos_select" on storage.objects;
+drop policy if exists "reuniones_objetos_insert" on storage.objects;
+drop policy if exists "reuniones_objetos_select" on storage.objects;
 
 -- Tablas del esquema NUEVO
 drop table if exists
+  public.reunion_bitacora,
+  public.reunion_aprobaciones,
+  public.reunion_observaciones,
+  public.reunion_actas,
+  public.reunion_excusas,
+  public.reunion_participantes,
+  public.reunion_consecutivos,
+  public.reuniones,
+  public.reunion_tipos,
   public.correspondencia_bitacora,
   public.correspondencia_firmas,
   public.correspondencia_pasos,
@@ -103,6 +114,10 @@ drop function if exists
 
 -- Tipos (nuevos y antiguos)
 drop type if exists
+  public.modalidad_reunion,
+  public.estado_reunion,
+  public.clase_participante,
+  public.respuesta_reunion,
   public.sentido_correspondencia,
   public.tipo_participante,
   public.formato_correspondencia,

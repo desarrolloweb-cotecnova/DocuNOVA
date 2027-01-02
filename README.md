@@ -171,3 +171,6 @@ memory/constitution.md      Principios del proyecto (SDD)
 - **Fase 2 — Repositorio y Expedientes.**
 - **Fase 3 — Flujos de aprobación y firma electrónica simple.**
 - **Fase 4 — Notificaciones, tablero y reportes.**
+- **Reuniones y actas** (spec 011): programación, asistencia y actas aprobadas en
+  línea. Para invitar por Google Calendar y crear enlaces de Meet, ver
+  `docs/CALENDAR.md`.
