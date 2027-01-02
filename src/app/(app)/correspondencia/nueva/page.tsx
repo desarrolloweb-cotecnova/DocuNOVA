@@ -3,6 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
+import { TEXTO_CITA } from "@/lib/correspondencia";
+import { diaISO } from "@/lib/fechas";
 import { creaRegistros } from "@/lib/roles";
 import { rolDelUsuario } from "@/lib/auth/roles-server";
 import { getPerfilActual } from "@/services/perfiles";
@@ -19,12 +21,10 @@ import {
   CamposProyecto,
   CamposRecibida,
 } from "@/components/correspondencia-campos";
-import {
-  FormAccion,
-  FormRadicar,
-} from "@/components/correspondencia-formularios";
+import { CampoEtiqueta } from "@/components/campo-etiqueta";
+import { FormAccion } from "@/components/correspondencia-formularios";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { guardarProyecto } from "../actions";
+import { guardarProyecto, radicar } from "../actions";
 
 export const metadata: Metadata = {
   title: `Nueva comunicación — ${APP_NAME}`,
@@ -33,31 +33,32 @@ export const metadata: Metadata = {
 export default async function NuevaCorrespondenciaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sentido?: string; respuesta_a?: string }>;
+  searchParams: Promise<{
+    sentido?: string;
+    respuesta_a?: string;
+    etiqueta?: string;
+  }>;
 }) {
-  const { sentido, respuesta_a } = await searchParams;
+  const { sentido, respuesta_a, etiqueta } = await searchParams;
   const ventanilla = await esVentanilla();
 
   const avisoSalida = (
     <p className="text-sm text-muted-foreground">
-      Al radicar obtienes el número. Escríbelo en tu documento y adjunta después
-      el PDF final. No necesita etiqueta.
+      Al radicar obtienes el número. Cópialo en tu documento o correo junto con
+      el texto: «{TEXTO_CITA}».
     </p>
   );
   let titulo: string;
   let contenido: React.ReactNode;
 
-  if (sentido === "entrada" && !ventanilla) redirect("/correspondencia");
-  if (sentido !== "entrada" && !creaRegistros(await rolDelUsuario())) {
-    redirect("/correspondencia");
-  }
+  if (!creaRegistros(await rolDelUsuario())) redirect("/correspondencia");
 
   const [oficinas, responsables, perfil] = await Promise.all([
     listOficinas(),
     listResponsablesIds(),
     getPerfilActual(),
   ]);
-  // Oficinas en cuyo nombre puede radicar una interna o una salida.
+  // Oficinas en cuyo nombre puede radicar.
   const propias = oficinas.filter(
     (o) =>
       o.activo &&
@@ -70,41 +71,37 @@ export default async function NuevaCorrespondenciaPage({
     </p>
   );
 
-  if (sentido === "entrada" || sentido === "interna") {
-    const todos = await listPlazos();
-    const plazos = todos.filter((p) => p.activo);
-    titulo = sentido === "entrada" ? "Radicar entrada" : "Radicar interna";
-    contenido =
-      sentido === "interna" && propias.length === 0 ? (
-        sinOficina
-      ) : (
-        <FormRadicar
-          nota={
-            sentido === "interna"
-              ? "Mejor adjúntalo después: radica, escribe el número en el documento y sube el PDF desde la comunicación. Una vez adjunto no se puede reemplazar."
-              : undefined
-          }
-        >
-          <input type="hidden" name="sentido" value={sentido} />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <CampoTipo />
-            <CampoSelect
-              nombre="plazo_id"
-              etiqueta="Plazo de respuesta"
-              vacio="Sin plazo legal"
-              opciones={plazos.map((p) => ({
-                id: p.id,
-                nombre: `${p.nombre} (${p.dias_habiles} días hábiles)`,
-              }))}
-            />
-          </div>
-          <CamposRecibida
-            sentido={sentido}
-            oficinas={oficinas}
-            remitentes={propias}
+  if (sentido === "entrada") {
+    const plazos = (await listPlazos()).filter((p) => p.activo);
+    titulo = "Radicar entrada";
+    contenido = (
+      <FormAccion accion={radicar} boton="Radicar" abrir>
+        <CampoEtiqueta
+          inicial={etiqueta}
+          oficinas={propias.map((o) => ({
+            id: o.id,
+            nombre: `${o.codigo} · ${o.nombre}`,
+          }))}
+        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <CampoTipo />
+          <CampoSelect
+            nombre="plazo_id"
+            etiqueta="Plazo de respuesta"
+            vacio="Sin plazo legal"
+            opciones={plazos.map((p) => ({
+              id: p.id,
+              nombre: `${p.nombre} (${p.dias_habiles} días hábiles)`,
+            }))}
           />
-        </FormRadicar>
-      );
+        </div>
+        <CamposRecibida
+          oficinas={oficinas}
+          hoy={diaISO(new Date())}
+          recibio={perfil?.nombre_completo ?? perfil?.email}
+        />
+      </FormAccion>
+    );
   } else {
     const origen = respuesta_a ? await getCorrespondencia(respuesta_a) : null;
     if (respuesta_a && !origen) redirect("/correspondencia");
@@ -120,7 +117,11 @@ export default async function NuevaCorrespondenciaPage({
               destinatario: origen.c.remitente,
               destinatario_tipo: origen.c.remitente_tipo,
               destinatario_documento: origen.c.remitente_documento,
-              contacto: origen.c.contacto,
+              contacto:
+                origen.c.contacto_correo ??
+                origen.c.contacto_direccion ??
+                origen.c.contacto ??
+                origen.c.contacto_telefono,
               asunto:
                 `Respuesta a ${origen.c.radicado}: ${origen.c.asunto}`.slice(
                   0,

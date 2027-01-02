@@ -1,90 +1,71 @@
-/** Etiqueta térmica de las entradas (spec 010). Medidas en milímetros. */
+/** Hojas de etiquetas preimpresas de las entradas (spec 011). En milímetros. */
 
-import type { Correspondencia } from "@/lib/correspondencia";
-import { fechaHora } from "@/lib/fechas";
-
-export type Medida = { ancho: number; alto: number };
-
-export const MEDIDAS: Medida[] = [
-  { ancho: 50, alto: 25 },
-  { ancho: 50, alto: 30 },
-  { ancho: 60, alto: 40 },
-  { ancho: 80, alto: 50 },
-  { ancho: 100, alto: 50 },
-];
-export const MEDIDA_INICIAL = MEDIDAS[1];
-
-const MARGEN = 2;
-const INTERLINEA = 1.2;
-export const ENCABEZADO = "COTECNOVA · Recibido";
-
-/** Datos bajo el radicado, del más al menos importante. */
-export function datosEtiqueta(
-  c: Pick<
-    Correspondencia,
-    "radicado_en" | "folios" | "anexos" | "destinatario" | "creado_por_nombre"
-  >,
-): string[] {
-  return [
-    fechaHora(c.radicado_en!, { dateStyle: "short", timeStyle: "short" }),
-    `Folios: ${c.folios}`,
-    ...(c.anexos ? [`Anexos: ${c.anexos}`] : []),
-    `Para: ${c.destinatario}`,
-    `Recibió: ${c.creado_por_nombre}`,
-  ];
-}
-
-export function medidaValida({ ancho, alto }: Medida): boolean {
-  return ancho >= 40 && ancho <= 150 && alto >= 20 && alto <= 150;
-}
-
-/** Lee la medida guardada (`50x30`); si no sirve, la inicial. */
-export function leerMedida(texto: string | null): Medida {
-  const [ancho, alto] = (texto ?? "").split("x").map(Number);
-  const medida = { ancho, alto };
-  return medidaValida(medida) ? medida : MEDIDA_INICIAL;
-}
-
-/** Tamaños para que el contenido quepa sin cortarse, sea cual sea el rollo. */
-export function distribuir({ ancho, alto }: Medida) {
-  const altoUtil = alto - MARGEN * 2;
-  const qr = Math.min(altoUtil, ancho * 0.36);
-  const anchoTexto = ancho - MARGEN * 3 - qr;
-  // Un radicado tiene 13 caracteres; en negrita ocupan unos 0,66 em cada uno.
-  const radicado = Math.min(anchoTexto / (13 * 0.66), altoUtil * 0.25);
-  const texto = Math.min(3.5, Math.max(2, altoUtil * 0.09));
-  const lineas = Math.floor(
-    (altoUtil - radicado * INTERLINEA) / (texto * INTERLINEA),
-  );
-  return {
-    encabezado: Math.min(texto, anchoTexto / (ENCABEZADO.length * 0.6)),
-    // Caracteres que caben en un renglón (unos 0,5 em cada uno).
-    caracteres: Math.floor(anchoTexto / (texto * 0.5)),
-    margen: MARGEN,
-    interlinea: INTERLINEA,
-    qr,
-    radicado,
-    texto,
-    lineas,
-  };
-}
+/** Hoja de 16 × 22,2 cm con 32 etiquetas de 3,8 × 2,5 cm. */
+export const HOJA = {
+  ancho: 160,
+  alto: 222,
+  columnas: 4,
+  filas: 8,
+  etiqueta: { ancho: 38, alto: 25 },
+};
+/** Cada número ocupa dos etiquetas: la del original y la del recibido. */
+export const NUMEROS_POR_HOJA = (HOJA.columnas * HOJA.filas) / 2;
+export const MAX_HOJAS = 20;
 
 /**
- * Reparte el alto entre los datos: descarta los últimos si no caben y usa los
- * renglones que sobren para mostrar en dos los textos más largos.
+ * Ruta en `public/` del escudo de Cotecnova. Mientras sea null la etiqueta lleva
+ * el nombre de la institución en su lugar.
  */
-export function repartirRenglones(
-  datos: string[],
-  medida: Medida,
-): { texto: string; renglones: 1 | 2 }[] {
-  const { lineas, caracteres } = distribuir(medida);
-  const caben = datos.slice(0, Math.max(0, lineas - 1));
-  const dobles = caben
-    .filter((texto) => texto.length > caracteres)
-    .sort((a, b) => b.length - a.length)
-    .slice(0, Math.max(0, lineas - 1 - caben.length));
-  return caben.map((texto) => ({
-    texto,
-    renglones: dobles.includes(texto) ? 2 : 1,
-  }));
+export const ESCUDO: string | null = null;
+
+/** Posición de la primera etiqueta y separación entre ellas. */
+export type Ajuste = {
+  izquierda: number;
+  arriba: number;
+  entreColumnas: number;
+  entreFilas: number;
+};
+/** Estimado de la foto del producto: se afina con la hoja de prueba. */
+export const AJUSTE_INICIAL: Ajuste = {
+  izquierda: 1.6,
+  arriba: 4.3,
+  entreColumnas: 1.6,
+  entreFilas: 2.1,
+};
+
+/** ¿Caben todas las etiquetas en la hoja? */
+export function ajusteValido(a: Ajuste): boolean {
+  const { ancho, alto, columnas, filas, etiqueta } = HOJA;
+  return (
+    Object.values(a).every((v) => Number.isFinite(v) && v >= 0) &&
+    a.izquierda +
+      columnas * etiqueta.ancho +
+      (columnas - 1) * a.entreColumnas <=
+      ancho + 0.001 &&
+    a.arriba + filas * etiqueta.alto + (filas - 1) * a.entreFilas <=
+      alto + 0.001
+  );
+}
+
+/** Lee el ajuste guardado en el equipo; si no sirve, el inicial. */
+export function leerAjuste(texto: string | null): Ajuste {
+  try {
+    const a = { ...AJUSTE_INICIAL, ...JSON.parse(texto ?? "{}") } as Ajuste;
+    return ajusteValido(a) ? a : AJUSTE_INICIAL;
+  } catch {
+    return AJUSTE_INICIAL;
+  }
+}
+
+/** Alto de letra para que el radicado quepa en `ancho` en una sola línea. */
+export function letraRadicado(radicado: string, ancho: number): number {
+  // En negrita, un carácter ocupa como mucho unos 0,68 em.
+  return Math.min(3, ancho / (radicado.length * 0.68));
+}
+
+/** Parte la lista en grupos de `n`. */
+export function enGrupos<T>(lista: T[], n: number): T[][] {
+  return Array.from({ length: Math.ceil(lista.length / n) }, (_, i) =>
+    lista.slice(i * n, (i + 1) * n),
+  );
 }

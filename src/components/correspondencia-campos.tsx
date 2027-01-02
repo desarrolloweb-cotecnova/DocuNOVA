@@ -1,3 +1,4 @@
+import { Reply } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { CamposParticipante } from "@/components/correspondencia-participante";
 import {
@@ -5,7 +6,6 @@ import {
   MEDIO_LABELS,
   TIPO_CORRESPONDENCIA_LABELS,
   type Correspondencia,
-  type Sentido,
 } from "@/lib/correspondencia";
 import type { Oficina, Serie } from "@/lib/tipos";
 
@@ -140,8 +140,14 @@ export function CampoSerie({
   );
 }
 
-/** Datos comunes: asunto, detalle, referencia, formato, folios y anexos. */
-export function CamposContenido({ c }: { c?: Partial<Correspondencia> }) {
+/** Datos comunes: asunto, formato, folios y anexos. */
+function CamposContenido({
+  c,
+  conReferencia,
+}: {
+  c?: Partial<Correspondencia>;
+  conReferencia?: boolean;
+}) {
   return (
     <>
       <Campo
@@ -151,19 +157,16 @@ export function CamposContenido({ c }: { c?: Partial<Correspondencia> }) {
         maxLength={500}
         defaultValue={c?.asunto}
       />
-      <CampoTexto
-        nombre="descripcion"
-        etiqueta="Descripción (opcional)"
-        defaultValue={c?.descripcion ?? ""}
-      />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Campo
-          nombre="referencia"
-          etiqueta="Referencia del oficio (opcional)"
-          placeholder="Ej.: 1100-1101-013"
-          maxLength={100}
-          defaultValue={c?.referencia ?? ""}
-        />
+        {conReferencia && (
+          <Campo
+            nombre="referencia"
+            etiqueta="Referencia del oficio (opcional)"
+            placeholder="Ej.: 1100-1101-013"
+            maxLength={100}
+            defaultValue={c?.referencia ?? ""}
+          />
+        )}
         <CampoSelect
           nombre="formato"
           etiqueta="Formato"
@@ -191,13 +194,12 @@ export function CamposContenido({ c }: { c?: Partial<Correspondencia> }) {
   );
 }
 
-function CampoRecibido({ marcado }: { marcado?: boolean }) {
+function CampoRecibido() {
   return (
     <label className="flex items-center gap-2 text-sm">
       <input
         type="checkbox"
         name="requiere_recibido"
-        defaultChecked={marcado}
         className="size-4 accent-primary"
       />
       Requiere firma de recibido
@@ -205,70 +207,91 @@ function CampoRecibido({ marcado }: { marcado?: boolean }) {
   );
 }
 
-/** Datos de una entrada o interna, al radicarla y al corregirla. */
+/** Cita de la salida nuestra que esta entrada responde. */
+function CampoCita({ valor }: { valor?: string | null }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-md border-2 border-primary bg-primary/5 p-4">
+      <p className="flex items-center gap-2 font-semibold text-primary">
+        <Reply className="size-5" />
+        ¿Responde a un radicado nuestro?
+      </p>
+      <Campo
+        nombre="cita_radicado"
+        etiqueta="Radicado de salida que cita (si aplica)"
+        placeholder="Ej.: S-1011-2026-0001"
+        autoComplete="off"
+        spellCheck={false}
+        defaultValue={valor ?? ""}
+        className="bg-background font-mono uppercase placeholder:normal-case"
+      />
+      <p className="text-xs text-muted-foreground">
+        Búscalo en la carta que nos traen. Las dos comunicaciones quedan
+        vinculadas.
+      </p>
+    </div>
+  );
+}
+
+/** Datos de una entrada, al radicarla y al corregirla. */
 export function CamposRecibida({
-  sentido,
   oficinas,
-  remitentes = oficinas,
+  hoy,
+  recibio,
   c,
 }: {
-  sentido: Sentido;
   oficinas: Oficina[];
-  /** Oficinas por las que el usuario puede enviar una interna. */
-  remitentes?: Oficina[];
+  /** Día de hoy en Colombia, AAAA-MM-DD. */
+  hoy: string;
+  /** Quién recibió, si aún no está registrado. */
+  recibio?: string;
   c?: Partial<Correspondencia>;
 }) {
-  const opciones = (lista: Oficina[], actual?: string | null) =>
-    lista
-      .filter((o) => o.activo || o.id === actual)
-      .map((o) => ({ id: o.id, nombre: `${o.codigo} · ${o.nombre}` }));
-  const envian = opciones(remitentes, c?.origen_oficina_id);
   return (
     <>
-      {sentido === "interna" && (
-        <CampoSelect
-          nombre="origen_oficina_id"
-          etiqueta="Oficina que envía"
-          vacio={envian.length === 1 && !c ? undefined : "Elegir oficina…"}
-          valor={
-            c?.origen_oficina_id ??
-            (envian.length === 1 && !c ? envian[0].id : "")
-          }
-          opciones={envian}
-          obligatorio
+      <CampoCita valor={c?.cita_radicado} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Campo
+          nombre="recepcion_fecha"
+          etiqueta="Fecha de recibido"
+          type="date"
+          max={hoy}
+          required={!c || Boolean(c.recepcion_fecha)}
+          defaultValue={c ? (c.recepcion_fecha ?? "") : hoy}
         />
-      )}
+        <Campo
+          nombre="recepcion_nombre"
+          etiqueta="Quién recibió"
+          maxLength={200}
+          required={!c || Boolean(c.recepcion_nombre)}
+          defaultValue={c ? (c.recepcion_nombre ?? "") : recibio}
+        />
+      </div>
       <CamposParticipante
         rol="remitente"
-        etiquetaContacto="Correo, teléfono o dirección (opcional)"
+        contactoSeparado
         inicial={{
           nombre: c?.remitente,
-          tipo:
-            c?.remitente_tipo ??
-            (!c && sentido === "interna" ? "administrativo" : null),
+          tipo: c?.remitente_tipo,
           documento: c?.remitente_documento,
-          contacto: c?.contacto,
-        }}
-      />
-      <CamposParticipante
-        rol="destinatario"
-        inicial={{
-          nombre: c?.destinatario,
-          tipo: c?.destinatario_tipo ?? (c ? null : "administrativo"),
-          documento: c?.destinatario_documento,
+          correo: c?.contacto_correo,
+          telefono: c?.contacto_telefono,
+          direccion: c?.contacto_direccion,
         }}
       />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <CampoSelect
           nombre="destino_oficina_id"
           etiqueta="Dependencia destinataria"
-          vacio="Sin definir"
+          vacio="Elegir dependencia…"
           valor={c?.destino_oficina_id}
-          opciones={opciones(oficinas, c?.destino_oficina_id)}
+          opciones={oficinas
+            .filter((o) => o.activo || o.id === c?.destino_oficina_id)
+            .map((o) => ({ id: o.id, nombre: `${o.codigo} · ${o.nombre}` }))}
+          obligatorio
         />
         <CampoMedio etiqueta="Medio de recepción" valor={c?.medio} />
       </div>
-      <CamposContenido c={c} />
+      <CamposContenido c={c} conReferencia />
       {/* Después de radicar se cambia desde «Entrega». */}
       {!c && <CampoRecibido />}
     </>
@@ -291,7 +314,6 @@ export function CamposProyecto({ c }: { c?: Partial<Correspondencia> }) {
         }}
       />
       <CamposContenido c={{ ...c, formato: c?.formato ?? "digital" }} />
-      <CampoRecibido marcado={c?.requiere_recibido} />
     </>
   );
 }

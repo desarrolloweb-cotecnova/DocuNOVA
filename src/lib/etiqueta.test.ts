@@ -1,57 +1,45 @@
 import { describe, expect, it } from "vitest";
 import {
-  MEDIDAS,
-  MEDIDA_INICIAL,
-  distribuir,
-  leerMedida,
-  repartirRenglones,
+  AJUSTE_INICIAL,
+  ajusteValido,
+  enGrupos,
+  leerAjuste,
+  letraRadicado,
 } from "./etiqueta";
 
-describe("etiqueta", () => {
-  it("cabe en cualquier medida y conserva entidad, fecha y folios", () => {
-    for (const m of [
-      ...MEDIDAS,
-      { ancho: 40, alto: 20 },
-      { ancho: 40, alto: 150 },
-      { ancho: 150, alto: 20 },
-      { ancho: 150, alto: 150 },
+describe("hojas de etiquetas", () => {
+  it("el ajuste inicial cabe en la hoja y uno excesivo no", () => {
+    expect(ajusteValido(AJUSTE_INICIAL)).toBe(true);
+    expect(ajusteValido({ ...AJUSTE_INICIAL, entreFilas: 4 })).toBe(false);
+    expect(ajusteValido({ ...AJUSTE_INICIAL, izquierda: -1 })).toBe(false);
+    expect(ajusteValido({ ...AJUSTE_INICIAL, arriba: NaN })).toBe(false);
+  });
+
+  it("ignora un ajuste guardado que no sirve", () => {
+    const bueno = { ...AJUSTE_INICIAL, arriba: 5 };
+    expect(leerAjuste(JSON.stringify(bueno))).toEqual(bueno);
+    for (const malo of [
+      null,
+      "",
+      "x",
+      "null",
+      '{"arriba":"a"}',
+      '{"arriba":90}',
     ]) {
-      const d = distribuir(m);
-      expect(d.lineas).toBeGreaterThanOrEqual(3);
-      expect(
-        (d.radicado + d.lineas * d.texto) * d.interlinea + d.margen * 2,
-      ).toBeLessThanOrEqual(m.alto + 0.001);
-      expect(d.qr + d.margen * 3 + d.radicado * 13 * 0.66).toBeLessThanOrEqual(
-        m.ancho + 0.001,
-      );
+      expect(leerAjuste(malo)).toEqual(AJUSTE_INICIAL);
     }
   });
 
-  it("da dos renglones a los textos largos solo si sobra alto", () => {
-    const largo = "Para: Vicerrectoría Académica y de Investigación";
-    const datos = [
-      "29/12/26, 10:37 a. m.",
-      "Folios: 3",
-      "Anexos: 1 CD",
-      largo,
-      "Recibió: Desarrollo Web",
-    ];
-    for (const m of [...MEDIDAS, { ancho: 40, alto: 20 }]) {
-      const usados = repartirRenglones(datos, m).reduce(
-        (n, r) => n + r.renglones,
-        1,
-      );
-      expect(usados).toBeLessThanOrEqual(distribuir(m).lineas);
-    }
-    expect(
-      repartirRenglones(datos, { ancho: 60, alto: 40 }).map((r) => r.renglones),
-    ).toEqual([1, 1, 1, 2, 2]);
+  it("reduce la letra para que un radicado largo no se corte", () => {
+    const corto = "E-1011-2027-0001-K7QP";
+    const largo = "E-PRUEBA2-2027-10001-K7QP";
+    expect(letraRadicado(corto, 34) * corto.length * 0.68).toBeLessThanOrEqual(
+      34.001,
+    );
+    expect(letraRadicado(largo, 34)).toBeLessThan(letraRadicado(corto, 34));
   });
 
-  it("ignora una medida guardada que no sirve", () => {
-    expect(leerMedida("80x50")).toEqual({ ancho: 80, alto: 50 });
-    for (const mala of [null, "", "x", "5x5", "900x30", "abc"]) {
-      expect(leerMedida(mala)).toEqual(MEDIDA_INICIAL);
-    }
+  it("agrupa los números por hoja", () => {
+    expect(enGrupos([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
   });
 });

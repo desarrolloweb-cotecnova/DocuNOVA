@@ -18,6 +18,7 @@ import {
 import { MAX_BYTES_REGISTRO, archivoPermitido } from "@/lib/formularios";
 import {
   nombreSoporte,
+  radicadoExacto,
   rutaPlanilla,
   rutaSoporte,
   type Correspondencia,
@@ -25,11 +26,8 @@ import {
 } from "@/lib/correspondencia";
 import {
   buscarParticipantesPorNombre,
-  enviaCorrespondencia,
-  esVentanilla,
   getPlanilla,
   listVentanillaIds,
-  puedeGestionar,
 } from "@/services/correspondencia";
 
 export type ResultadoCorrespondencia = {
@@ -47,6 +45,11 @@ function str(v: FormDataEntryValue | null): string {
 
 function campos(formData: FormData, nombres: string[]) {
   return Object.fromEntries(nombres.map((n) => [n, str(formData.get(n))]));
+}
+
+/** Radicado escrito o leído del QR; si no se reconoce, lo valida la BD. */
+function radicadoEscrito(v: FormDataEntryValue | null): string {
+  return radicadoExacto(str(v)) ?? str(v);
 }
 
 /** Las validaciones de la BD ya vienen en español; el resto se resume. */
@@ -102,19 +105,18 @@ async function idsVentanilla(supabase: Supabase): Promise<string[]> {
   return ids.length > 0 ? ids : getAprobadoresIds(supabase);
 }
 
-/** Lo que se digita al radicar y la ventanilla puede corregir después. */
+/** Lo que se digita al radicar una entrada y se puede corregir después. */
 const CAMPOS_RECIBIDA = [
   "remitente",
   "remitente_tipo",
   "remitente_documento",
-  "contacto",
-  "destinatario",
-  "destinatario_tipo",
-  "destinatario_documento",
+  "contacto_correo",
+  "contacto_telefono",
+  "contacto_direccion",
   "destino_oficina_id",
-  "origen_oficina_id",
+  "recepcion_fecha",
+  "recepcion_nombre",
   "asunto",
-  "descripcion",
   "referencia",
   "medio",
   "formato",
@@ -122,24 +124,29 @@ const CAMPOS_RECIBIDA = [
   "anexos",
 ];
 
-/** CA-1 / CA-2: radica una entrada o una interna. */
+/** Radica una entrada, con la etiqueta que se le pegó o con un número nuevo. */
 export async function radicar(
   _prev: ResultadoCorrespondencia,
   formData: FormData,
 ): Promise<ResultadoCorrespondencia> {
   const { supabase, user } = await requireAuth();
   const { data, error } = await supabase.rpc("radicar_correspondencia", {
-    p: campos(formData, [
-      "sentido",
-      "tipo",
-      "plazo_id",
-      "requiere_recibido",
-      ...CAMPOS_RECIBIDA,
-    ]),
+    p: {
+      sentido: "entrada",
+      ...campos(formData, [
+        "tipo",
+        "plazo_id",
+        "requiere_recibido",
+        "recibe_oficina_id",
+        ...CAMPOS_RECIBIDA,
+      ]),
+      cita_radicado: radicadoEscrito(formData.get("cita_radicado")),
+      etiqueta: radicadoEscrito(formData.get("etiqueta")),
+    },
   });
   if (error) return fallo(error);
   const { id, radicado } = data as { id: string; radicado: string };
-  // CA-22: lo que radica una oficina lo reparte la ventanilla.
+  // La reparte quien la radicó o la ventanilla, a la que se le avisa.
   const { data: ventanilla } = await supabase.rpc("es_ventanilla");
   if (ventanilla !== true) {
     await emitirNotificaciones(supabase, {
@@ -147,7 +154,7 @@ export async function radicar(
         (u) => u !== user.id,
       ),
       tipo: "correspondencia_asignada",
-      asunto: `Interna por repartir: ${radicado}`,
+      asunto: `Entrada por repartir: ${radicado}`,
       mensaje: str(formData.get("asunto")),
       entidadTipo: "correspondencia",
       entidadId: id,
@@ -165,7 +172,10 @@ export async function corregir(
   const { supabase } = await requireAuth();
   const { error } = await supabase.rpc("corregir_correspondencia", {
     p_id: str(formData.get("id")),
-    p: campos(formData, CAMPOS_RECIBIDA),
+    p: {
+      ...campos(formData, CAMPOS_RECIBIDA),
+      cita_radicado: radicadoEscrito(formData.get("cita_radicado")),
+    },
     p_motivo: str(formData.get("motivo")),
   });
   if (error) return fallo(error);
@@ -277,13 +287,10 @@ export async function guardarProyecto(
         "destinatario_documento",
         "contacto",
         "asunto",
-        "descripcion",
-        "referencia",
         "formato",
         "folios",
         "anexos",
         "serie_id",
-        "requiere_recibido",
       ]),
     },
   );
@@ -339,9 +346,6 @@ async function vincularCarga(
   id: string,
   driveFileId: string,
   destino: { nombre: string; ruta: string[] },
-  funcion:
-    "adjuntar_soporte_correspondencia" | "adjuntar_planilla_correspondencia",
-  mensaje: string,
 ): Promise<ResultadoCorrespondencia> {
   try {
     const [archivo, carpeta] = await Promise.all([
@@ -363,7 +367,7 @@ async function vincularCarga(
     ) {
       return { ok: false, mensaje: "El archivo no cumple las condiciones." };
     }
-    const { error } = await supabase.rpc(funcion, {
+    const { error } = await supabase.rpc("adjuntar_planilla_correspondencia", {
       p_id: id,
       p_file_id: archivo.id,
       p_enlace: archivo.webViewLink,
@@ -378,44 +382,7 @@ async function vincularCarga(
     };
   }
   refrescar();
-  return { ok: true, mensaje };
-}
-
-/** Autoriza la carga del PDF de una comunicación (CA-3). */
-export async function prepararSoporte(
-  id: string,
-  archivo: ArchivoElegido,
-): Promise<Carga> {
-  const { supabase } = await requireAuth();
-  const c = await leer(supabase, id);
-  const puede = c?.es_proyecto
-    ? await puedeGestionar(id)
-    : (await esVentanilla()) || (await enviaCorrespondencia(id));
-  if (!c || !puede) {
-    return { ok: false, mensaje: "No tienes permiso para adjuntar." };
-  }
-  return abrirCarga(archivo, {
-    nombre: nombreSoporte(c),
-    ruta: rutaSoporte(c),
-    descripcion: c.asunto,
-  });
-}
-
-export async function registrarSoporte(
-  id: string,
-  driveFileId: string,
-): Promise<ResultadoCorrespondencia> {
-  const { supabase } = await requireAuth();
-  const c = await leer(supabase, id);
-  if (!c) return { ok: false, mensaje: "La comunicación no existe." };
-  return vincularCarga(
-    supabase,
-    id,
-    driveFileId,
-    { nombre: nombreSoporte(c), ruta: rutaSoporte(c) },
-    "adjuntar_soporte_correspondencia",
-    "Soporte adjuntado.",
-  );
+  return { ok: true, mensaje: "Planilla cerrada." };
 }
 
 /** Spec 010, etapa 3: marca o desmarca «requiere firma de recibido». */
@@ -500,17 +467,10 @@ export async function registrarPlanilla(
   const { supabase } = await requireAuth();
   const p = await getPlanilla(id);
   if (!p) return { ok: false, mensaje: "La planilla no existe." };
-  return vincularCarga(
-    supabase,
-    id,
-    driveFileId,
-    destinoPlanilla(p),
-    "adjuntar_planilla_correspondencia",
-    "Planilla cerrada.",
-  );
+  return vincularCarga(supabase, id, driveFileId, destinoPlanilla(p));
 }
 
-/** CA-6: envía el proyecto a los aprobadores, en orden. */
+/** Envía la salida a los aprobadores, en orden. */
 export async function enviarCorrespondencia(
   id: string,
   aprobadores: string[],
@@ -525,7 +485,7 @@ export async function enviarCorrespondencia(
   await emitirNotificaciones(supabase, {
     destinatarios: [aprobadores[0]],
     tipo: "correspondencia_por_firmar",
-    asunto: `Pendiente de tu firma — ${c?.asunto ?? "Comunicación"}`,
+    asunto: `Pendiente de tu aprobación — ${c?.asunto ?? "Comunicación"}`,
     entidadTipo: "correspondencia",
     entidadId: id,
   });
@@ -533,26 +493,21 @@ export async function enviarCorrespondencia(
   return { ok: true, mensaje: "Enviada a aprobación." };
 }
 
-/** CA-6: el aprobador en turno aprueba (firma) o devuelve. */
+/** El aprobador en turno aprueba o devuelve; queda en la bitácora. */
 export async function decidirCorrespondencia(
   _prev: ResultadoCorrespondencia,
   formData: FormData,
 ): Promise<ResultadoCorrespondencia> {
   const { supabase, user } = await requireAuth();
-  // Una firma debe ser de su titular, no de un administrador en "Ver como".
+  // Una aprobación debe ser de su titular, no de un administrador en "Ver como".
   if (await esSesionImpersonada(user.id)) {
-    return { ok: false, mensaje: 'No se puede firmar en modo "Ver como".' };
+    return { ok: false, mensaje: 'No se puede aprobar en modo "Ver como".' };
   }
   const id = str(formData.get("solicitud_id"));
-  const cabeceras = await headers();
   const { data, error } = await supabase.rpc("decidir_correspondencia", {
     p_id: id,
     p_aprobar: str(formData.get("decision")) === "aprobar",
     p_comentario: str(formData.get("comentario")),
-    p_ip:
-      cabeceras.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      cabeceras.get("x-real-ip") ||
-      null,
   });
   if (error) return fallo(error);
 
@@ -564,7 +519,7 @@ export async function decidirCorrespondencia(
     await emitirNotificaciones(supabase, {
       destinatarios: [siguiente],
       tipo: "correspondencia_por_firmar",
-      asunto: `Pendiente de tu firma — ${asunto}`,
+      asunto: `Pendiente de tu aprobación — ${asunto}`,
       ...comun,
     });
   } else {
@@ -578,7 +533,7 @@ export async function decidirCorrespondencia(
   refrescar();
   return {
     ok: true,
-    mensaje: estado === "devuelta" ? "Devuelta." : "Aprobada y firmada.",
+    mensaje: estado === "devuelta" ? "Devuelta." : "Aprobación registrada.",
   };
 }
 
@@ -621,4 +576,37 @@ export async function enviarSalida(
   }
   refrescar();
   return { ok: true, mensaje: `Enviada con el radicado ${radicado}.${aviso}` };
+}
+
+/** Genera hojas de etiquetas numeradas para una dependencia (spec 011). */
+export async function generarEtiquetas(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { data, error } = await supabase.rpc(
+    "generar_etiquetas_correspondencia",
+    {
+      p_oficina: str(formData.get("oficina_id")) || null,
+      p_hojas: Number(str(formData.get("hojas"))) || null,
+    },
+  );
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Etiquetas generadas.", id: data as string };
+}
+
+/** Anula una etiqueta dañada o perdida, con motivo. */
+export async function anularEtiqueta(
+  _prev: ResultadoCorrespondencia,
+  formData: FormData,
+): Promise<ResultadoCorrespondencia> {
+  const { supabase } = await requireAuth();
+  const { error } = await supabase.rpc("anular_etiqueta_correspondencia", {
+    p_radicado: radicadoEscrito(formData.get("radicado")),
+    p_motivo: str(formData.get("motivo")),
+  });
+  if (error) return fallo(error);
+  refrescar();
+  return { ok: true, mensaje: "Etiqueta anulada." };
 }

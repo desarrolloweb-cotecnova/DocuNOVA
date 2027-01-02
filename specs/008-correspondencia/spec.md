@@ -6,6 +6,8 @@
 - **Depende de:** 001-fundacion, 007-tipos-documento-drive (Drive)
 - **Cambios:** la spec 010 (etapa 5) modifica CA-6 y CA-7: la salida se radica al
   registrarla, la aprobación es opcional y el envío se registra aparte.
+- **Cambios (2027-01):** la spec 011 reemplaza CA-3, CA-6, el formato del radicado
+  y la radicación de internas.
 - **Reemplaza:** el flujo de aprobación y firma de la spec 004 (eliminado en el
   rediseño `a0e5642`) se reimplementa aquí, para las comunicaciones de salida.
 

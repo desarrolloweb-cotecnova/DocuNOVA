@@ -19,7 +19,7 @@ import { listRegistrosRecientes } from "@/services/registros";
 import {
   getLimitesPlazo,
   getResumenCorrespondencia,
-  listCorrespondenciaPorFirmar,
+  listCorrespondenciaPorAprobar,
 } from "@/services/correspondencia";
 import { ESTADO_REGISTRO_LABELS, labelDe } from "@/lib/tipos";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,11 +34,11 @@ export default async function PanelPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [perfil, recientes, correspondencia, porFirmar] = await Promise.all([
+  const [perfil, recientes, correspondencia, porAprobar] = await Promise.all([
     getPerfilActual(),
     listRegistrosRecientes(5),
     getLimitesPlazo().then(getResumenCorrespondencia),
-    listCorrespondenciaPorFirmar(),
+    listCorrespondenciaPorAprobar(),
   ]);
 
   const [{ count: docsCount }, { count: misRegistros }] = await Promise.all([
@@ -128,15 +128,15 @@ export default async function PanelPage() {
         </Link>
       )}
 
-      {porFirmar.length > 0 && (
+      {porAprobar.length > 0 && (
         <Link
           href="/correspondencia"
           className="flex items-center gap-3 rounded-lg border bg-card p-4 text-sm transition-colors hover:bg-accent"
         >
           <Mail className="size-5 text-primary" />
           <span>
-            Tienes <strong>{porFirmar.length}</strong> comunicación(es)
-            pendiente(s) de tu firma.
+            Tienes <strong>{porAprobar.length}</strong> comunicación(es)
+            pendiente(s) de tu aprobación.
           </span>
           <ArrowRight className="ml-auto size-4 text-primary" />
         </Link>

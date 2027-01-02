@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   fechaDia,
   limpiarBusqueda,
-  llevaEstampado,
   nombreSoporte,
   radicadoExacto,
   rutaSoporte,
   situacionPlazo,
-  tieneEtiqueta,
   diaValido,
   estadoEntrega,
   rutaPlanilla,
@@ -60,33 +58,18 @@ describe("correspondencia", () => {
     expect(fechaDia("2026-12-01")).toBe("1/12/2026");
   });
 
-  it("reconoce un radicado exacto, también leído con teclado inglés", () => {
+  it("reconoce un radicado exacto, de la etiqueta, el QR o un lector", () => {
+    const etiqueta = "E-1011-2027-0001-K7QP";
     expect(radicadoExacto(" e-2026-000001 ")).toBe("E-2026-000001");
-    expect(radicadoExacto("S'2026'000012")).toBe("S-2026-000012");
+    expect(radicadoExacto("S'1011'2027'0012")).toBe("S-1011-2027-0012");
+    expect(radicadoExacto(etiqueta.toLowerCase())).toBe(etiqueta);
+    expect(radicadoExacto(`https://docunova.co/r?n=${etiqueta}`)).toBe(
+      etiqueta,
+    );
+    // Sin los caracteres de verificación no es un radicado de entrada.
+    expect(radicadoExacto("E-1011-2027-0001")).toBeNull();
     expect(radicadoExacto("E-2026")).toBeNull();
     expect(radicadoExacto("Respuesta a E-2026-000001")).toBeNull();
-  });
-
-  it("solo da etiqueta a las entradas vigentes", () => {
-    const c = { radicado: "E-2026-000001", estado: "radicada" as const };
-    expect(tieneEtiqueta({ ...c, sentido: "entrada" })).toBe(true);
-    expect(tieneEtiqueta({ ...c, sentido: "salida" })).toBe(false);
-    expect(tieneEtiqueta({ ...c, sentido: "interna" })).toBe(false);
-    expect(tieneEtiqueta({ ...c, sentido: "entrada", estado: "anulada" })).toBe(
-      false,
-    );
-  });
-
-  it("estampa solo salidas y respuestas radicadas y vigentes", () => {
-    const c = {
-      es_proyecto: true,
-      radicado: "S-2026-000001",
-      estado: "enviada" as const,
-    };
-    expect(llevaEstampado(c)).toBe(true);
-    expect(llevaEstampado({ ...c, radicado: null })).toBe(false);
-    expect(llevaEstampado({ ...c, es_proyecto: false })).toBe(false);
-    expect(llevaEstampado({ ...c, estado: "anulada" })).toBe(false);
   });
 
   it("neutraliza los caracteres de filtro en la búsqueda", () => {

@@ -12,16 +12,12 @@ import {
 } from "@/services/correspondencia";
 import { Campo, CampoSelect } from "@/components/correspondencia-campos";
 import {
-  AdjuntarSoporte,
+  AdjuntarPlanilla,
   FormAccion,
 } from "@/components/correspondencia-formularios";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  prepararPlanilla,
-  registrarEntregas,
-  registrarPlanilla,
-} from "../../actions";
+import { registrarEntregas } from "../../actions";
 
 export const metadata: Metadata = { title: `Planilla — ${APP_NAME}` };
 
@@ -167,14 +163,10 @@ export default async function PlanillaPage({
                 {pendientes}.
               </p>
             ) : (
-              <AdjuntarSoporte
+              <AdjuntarPlanilla
                 id={p.id}
                 etiqueta="Planilla firmada, escaneada en PDF"
                 nota="Al adjuntarla la planilla se cierra y ya no se puede cambiar."
-                carga={{
-                  preparar: prepararPlanilla,
-                  registrar: registrarPlanilla,
-                }}
               />
             )}
           </CardContent>

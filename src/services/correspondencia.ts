@@ -3,9 +3,9 @@ import { diaISO } from "@/lib/fechas";
 import {
   diaValido,
   limpiarBusqueda,
+  type ConsultaRadicado,
   type Correspondencia,
   type EventoCorrespondencia,
-  type FirmaCorrespondencia,
   type Participante,
   type PasoCorrespondencia,
   type Planilla,
@@ -14,7 +14,7 @@ import { listOficinas } from "@/services/oficinas";
 import { listAprobadores } from "@/services/aprobaciones-registros";
 
 const COLUMNAS =
-  "id, sentido, es_proyecto, estado, radicado, radicado_en, tipo, plazo_id, serie_id, remitente, remitente_tipo, remitente_documento, destinatario, destinatario_tipo, destinatario_documento, destino_oficina_id, origen_oficina_id, formato, referencia, requiere_recibido, planilla_id, entregado_en, recibido_por, contacto, asunto, descripcion, medio, folios, anexos, oficina_id, responsable_id, responsable_nombre, vence_en, respuesta_a, ronda, paso_actual, cierre_motivo, cerrado_en, drive_file_id, archivo_sha256, creado_por, creado_por_nombre, creado_en";
+  "id, sentido, es_proyecto, estado, radicado, radicado_en, tipo, plazo_id, serie_id, remitente, remitente_tipo, remitente_documento, destinatario, destinatario_tipo, destinatario_documento, destino_oficina_id, origen_oficina_id, formato, referencia, requiere_recibido, planilla_id, entregado_en, recibido_por, contacto, contacto_correo, contacto_telefono, contacto_direccion, cita_radicado, recepcion_fecha, recepcion_nombre, asunto, descripcion, medio, folios, anexos, oficina_id, responsable_id, responsable_nombre, vence_en, respuesta_a, ronda, paso_actual, cierre_motivo, cerrado_en, drive_file_id, archivo_sha256, creado_por, creado_por_nombre, creado_en";
 
 export const POR_PAGINA = 25;
 
@@ -27,7 +27,6 @@ export const VISTAS = {
   por_entregar: "Por entregar",
   entrada: "Entradas",
   salida: "Salidas",
-  interna: "Internas",
   todas: "Todas",
 } as const;
 export type Vista = keyof typeof VISTAS;
@@ -299,7 +298,7 @@ export async function getResumenCorrespondencia(limites: {
 }
 
 /** Comunicaciones cuyo paso actual le corresponde al usuario autenticado. */
-export async function listCorrespondenciaPorFirmar(): Promise<
+export async function listCorrespondenciaPorAprobar(): Promise<
   Pick<
     Correspondencia,
     "id" | "asunto" | "destinatario" | "creado_por_nombre"
@@ -358,7 +357,7 @@ export async function getCorrespondencia(id: string) {
   };
 
   const vinculo = "id, radicado, asunto, estado";
-  const [pasos, firmas, bitacora, origen, respuesta, oficinas] =
+  const [pasos, bitacora, origen, respuesta, cita, citadaPor, oficinas] =
     await Promise.all([
       supabase
         .from("correspondencia_pasos")
@@ -368,10 +367,6 @@ export async function getCorrespondencia(id: string) {
         .eq("correspondencia_id", id)
         .order("ronda", { ascending: false })
         .order("orden"),
-      supabase
-        .from("correspondencia_firmas")
-        .select("paso_id, firmante_nombre, rol, hash_sha256, ip, firmado_en")
-        .eq("correspondencia_id", id),
       supabase
         .from("correspondencia_bitacora")
         .select("id, actor_nombre, accion, detalle, creado_en")
@@ -390,6 +385,21 @@ export async function getCorrespondencia(id: string) {
         .eq("respuesta_a", id)
         .neq("estado", "anulada")
         .maybeSingle(),
+      c.cita_radicado
+        ? supabase
+            .from("correspondencia")
+            .select(vinculo)
+            .eq("radicado", c.cita_radicado)
+            .maybeSingle()
+        : null,
+      c.sentido === "salida" && c.radicado
+        ? supabase
+            .from("correspondencia")
+            .select(vinculo)
+            .eq("cita_radicado", c.radicado)
+            .neq("estado", "anulada")
+            .order("radicado_en")
+        : null,
       supabase
         .from("oficinas")
         .select("id, nombre")
@@ -404,10 +414,12 @@ export async function getCorrespondencia(id: string) {
   return {
     c,
     pasos: (pasos.data as PasoCorrespondencia[] | null) ?? [],
-    firmas: (firmas.data as FirmaCorrespondencia[] | null) ?? [],
     bitacora: (bitacora.data as EventoCorrespondencia[] | null) ?? [],
     origen: (origen?.data as Vinculada | null | undefined) ?? null,
     respuesta: (respuesta.data as Vinculada | null) ?? null,
+    /** Null también si el usuario no puede ver la salida citada. */
+    cita: (cita?.data as Vinculada | null | undefined) ?? null,
+    citadaPor: (citadaPor?.data as Vinculada[] | null | undefined) ?? [],
     destino: nombreOficina(c.destino_oficina_id),
     envia: nombreOficina(c.origen_oficina_id),
   };
@@ -427,7 +439,7 @@ export async function buscarParticipantesPorNombre(
     supabase
       .from("correspondencia")
       .select(
-        `es_proyecto, contacto, nombre:${rol}, tipo:${rol}_tipo, documento:${rol}_documento`,
+        `es_proyecto, contacto, correo:contacto_correo, telefono:contacto_telefono, direccion:contacto_direccion, nombre:${rol}, tipo:${rol}_tipo, documento:${rol}_documento`,
       )
       .ilike(rol, `%${texto}%`)
       .neq("estado", "anulada")
@@ -441,10 +453,16 @@ export async function buscarParticipantesPorNombre(
   type Fila = Participante & { es_proyecto: boolean };
   // El contacto es del remitente en lo recibido y del destinatario en lo enviado.
   const de = (datos: unknown, contactoEnProyecto: boolean) =>
-    ((datos as Fila[] | null) ?? []).map(({ es_proyecto, ...p }) => ({
-      ...p,
-      contacto: es_proyecto === contactoEnProyecto ? p.contacto : null,
-    }));
+    ((datos as Fila[] | null) ?? []).map(({ es_proyecto, ...p }) =>
+      es_proyecto === contactoEnProyecto
+        ? p
+        : {
+            nombre: p.nombre,
+            tipo: p.tipo,
+            documento: p.documento,
+            contacto: null,
+          },
+    );
   const vistos = new Set<string>();
   return [
     ...de(remitentes.data, false),
@@ -472,11 +490,81 @@ export async function esVentanilla(): Promise<boolean> {
   return data === true;
 }
 
-/** ¿Es una interna enviada por una oficina del usuario? (spec 010, etapa 4). */
-export async function enviaCorrespondencia(id: string): Promise<boolean> {
+/** Usuarios que pueden aprobar una salida (gestor o superior). */
+export async function listAprobadoresCorrespondencia(): Promise<
+  { id: string; nombre: string }[]
+> {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("envia_correspondencia", { p_id: id });
+  const { data } = await supabase.rpc("listar_aprobadores_correspondencia");
+  return ((data as { usuario_id: string; nombre: string }[] | null) ?? []).map(
+    (u) => ({ id: u.usuario_id, nombre: u.nombre }),
+  );
+}
+
+/** ¿Puede repartir y corregir esta entrada? (ventanilla o quien la radicó). */
+export async function recibeCorrespondencia(id: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("recibe_correspondencia", { p_id: id });
   return data === true;
+}
+
+export type EtiquetaCorrespondencia = {
+  radicado: string;
+  lote: string;
+  orden: number;
+  oficina_id: string;
+  usada_en: string | null;
+  anulada_en: string | null;
+  anulada_motivo: string | null;
+  anulada_por: string | null;
+  creado_por_nombre: string;
+  creado_en: string;
+};
+const COLUMNAS_ETIQUETA =
+  "radicado, lote, orden, oficina_id, usada_en, anulada_en, anulada_motivo, anulada_por, creado_por_nombre, creado_en";
+
+/** Etiquetas de un lote, en orden (la RLS las limita a los administradores). */
+export async function getLoteEtiquetas(
+  lote: string,
+): Promise<EtiquetaCorrespondencia[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("correspondencia_etiquetas")
+    .select(COLUMNAS_ETIQUETA)
+    .eq("lote", lote)
+    .order("orden");
+  return (data as EtiquetaCorrespondencia[] | null) ?? [];
+}
+
+export type LoteEtiquetas = {
+  lote: string;
+  oficina_id: string;
+  primera: string;
+  ultima: string;
+  total: number;
+  usadas: number;
+  anuladas: number;
+  creado_por_nombre: string;
+  creado_en: string;
+};
+
+/** Lotes generados, el más reciente primero. */
+export async function listLotesEtiquetas(): Promise<LoteEtiquetas[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("lotes_etiquetas_correspondencia");
+  return (data as LoteEtiquetas[] | null) ?? [];
+}
+
+/** Consulta pública de una entrada; null si el número no existe. */
+export async function consultarRadicado(
+  radicado: string,
+): Promise<ConsultaRadicado | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("consultar_radicado", {
+    p_radicado: radicado,
+  });
+  if (error) throw new Error(error.message);
+  return data as ConsultaRadicado | null;
 }
 
 /** ¿El usuario puede actuar sobre esta comunicación? */

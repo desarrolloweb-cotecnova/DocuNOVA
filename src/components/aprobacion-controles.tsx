@@ -85,9 +85,7 @@ export function EnviarAprobacion({
 
   return (
     <div className="flex flex-col gap-2 rounded-md border bg-muted/30 p-3">
-      <span className="text-xs font-medium">
-        Aprobadores, en el orden en que firman
-      </span>
+      <span className="text-xs font-medium">Aprobadores, en orden</span>
       {elegidos.length > 0 && (
         <ol className="flex flex-col gap-1 text-sm">
           {elegidos.map((id, i) => (
@@ -180,13 +178,16 @@ export function EnviarAprobacion({
   );
 }
 
-/** Aprobar (firma electrónica simple) o rechazar con motivo. */
+/** Aprobar (con firma electrónica simple, salvo `firma={false}`) o rechazar con motivo. */
 export function DecidirAprobacion({
   solicitudId,
   accion = decidirAprobacion,
+  firma = true,
 }: {
   solicitudId: string;
   accion?: typeof decidirAprobacion;
+  /** Correspondencia solo registra la aprobación, sin firma electrónica. */
+  firma?: boolean;
 }) {
   const router = useRouter();
   const [comentario, setComentario] = useState("");
@@ -221,7 +222,7 @@ export function DecidirAprobacion({
           disabled={pending}
           onClick={() => decidir("aprobar")}
         >
-          Aprobar y firmar
+          {firma ? "Aprobar y firmar" : "Aprobar"}
         </Button>
         <Button
           type="button"
@@ -235,8 +236,9 @@ export function DecidirAprobacion({
         <Mensaje estado={estado} />
       </div>
       <p className="text-xs text-muted-foreground">
-        Al aprobar firmas electrónicamente (Ley 527 de 1999): quedan tu nombre,
-        rol, fecha y hora, IP y el hash SHA-256 del contenido.
+        {firma
+          ? "Al aprobar firmas electrónicamente (Ley 527 de 1999): quedan tu nombre, rol, fecha y hora, IP y el hash SHA-256 del contenido."
+          : "Queda registrado quién aprobó y cuándo."}
       </p>
     </div>
   );

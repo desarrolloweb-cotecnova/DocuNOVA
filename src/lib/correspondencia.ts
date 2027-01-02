@@ -51,6 +51,10 @@ export type Participante = {
   tipo: TipoParticipante | null;
   documento: string | null;
   contacto: string | null;
+  /** Solo los trae el remitente de una entrada. */
+  correo?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
 };
 
 export type FormatoCorrespondencia = "fisico" | "digital";
@@ -110,7 +114,16 @@ export type Correspondencia = {
   planilla_id: string | null;
   entregado_en: string | null;
   recibido_por: string | null;
+  /** En un solo campo: salidas y entradas anteriores a la spec 011. */
   contacto: string | null;
+  contacto_correo: string | null;
+  contacto_telefono: string | null;
+  contacto_direccion: string | null;
+  /** Radicado de la salida nuestra que esta entrada responde. */
+  cita_radicado: string | null;
+  /** Cuándo y quién recibió la entrada, según lo escrito en la etiqueta. */
+  recepcion_fecha: string | null;
+  recepcion_nombre: string | null;
   asunto: string;
   descripcion: string | null;
   medio: MedioCorrespondencia | null;
@@ -144,15 +157,6 @@ export type PasoCorrespondencia = {
   decidido_en: string | null;
 };
 
-export type FirmaCorrespondencia = {
-  paso_id: string;
-  firmante_nombre: string;
-  rol: string;
-  hash_sha256: string;
-  ip: string | null;
-  firmado_en: string;
-};
-
 export type EventoCorrespondencia = {
   id: number;
   actor_nombre: string;
@@ -181,7 +185,9 @@ export const ACCION_LABELS: Record<string, string> = {
   modificada: "Datos modificados",
   enviada_aprobacion: "Enviada a aprobación",
   devuelta: "Devuelta para corregir",
-  firmada: "Aprobada y firmada",
+  visto_bueno: "Aprobada",
+  // Anterior a la spec 011.
+  firmada: "Aprobada",
   aprobada: "Aprobación completa",
   enviada: "Enviada",
 };
@@ -270,30 +276,43 @@ export function diaValido(v: unknown): string {
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v) ? v : "";
 }
 
-/** Solo las entradas llevan etiqueta impresa (spec 010). */
-export function tieneEtiqueta(
-  c: Pick<Correspondencia, "sentido" | "radicado" | "estado">,
-): boolean {
-  return (
-    c.sentido === "entrada" && c.radicado !== null && c.estado !== "anulada"
-  );
-}
-
-/** Salidas y respuestas: copia estampada, por si el PDF no lleva el número. */
-export function llevaEstampado(
-  c: Pick<Correspondencia, "es_proyecto" | "radicado" | "estado">,
-): boolean {
-  return c.es_proyecto && c.radicado !== null && c.estado !== "anulada";
-}
+/** Lo que se pide incluir junto al radicado en una salida. */
+export const TEXTO_CITA =
+  "Para dar respuesta a este comunicado, cite este número de radicado";
 
 /**
- * Radicado exacto escrito o leído con un lector de códigos, o null. Un lector
- * configurado con teclado inglés escribe `'` en lugar de `-` en Windows.
+ * Radicado exacto escrito o leído con un lector de códigos, o null. El QR de una
+ * etiqueta trae la dirección de consulta. Un lector configurado con teclado
+ * inglés escribe `'` en lugar de `-` en Windows.
  */
 export function radicadoExacto(q: string): string | null {
-  const r = q.trim().toUpperCase().replace(/'/g, "-");
-  return /^[ESI]-\d{4}-\d{6}$/.test(r) ? r : null;
+  let r = q.trim().toUpperCase().replace(/'/g, "-");
+  if (r.startsWith("HTTP")) {
+    r = /[ES]-[A-Z0-9]+-\d{4}-\d{4,}(-[A-Z0-9]{4})?$/.exec(r)?.[0] ?? "";
+  }
+  return /^([ESI]-\d{4}-\d{6}|S-[A-Z0-9]+-\d{4}-\d{4,}|E-[A-Z0-9]+-\d{4}-\d{4,}-[A-Z0-9]{4})$/.test(
+    r,
+  )
+    ? r
+    : null;
 }
+
+/** Lo que devuelve la consulta pública de una entrada (`consultar_radicado`). */
+export type ConsultaRadicado = {
+  radicado: string;
+  estado:
+    | "sin_registrar"
+    | "radicada"
+    | "en_tramite"
+    | "respondida"
+    | "cerrada"
+    | "anulada";
+  recibida?: string | null;
+  registrada?: string | null;
+  asignada?: string | null;
+  finalizada?: string | null;
+  dependencia?: string | null;
+};
 
 /** Quita lo que tiene significado en los filtros de PostgREST. */
 export function limpiarBusqueda(q: string): string {

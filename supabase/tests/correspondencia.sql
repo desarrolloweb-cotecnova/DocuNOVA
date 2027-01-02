@@ -1,6 +1,6 @@
 -- =============================================================================
--- DocuNOVA — Prueba del flujo de correspondencia (specs 008 y 010)
--- Recorre radicación → reparto → respuesta → firma → salida y los permisos.
+-- DocuNOVA — Prueba del flujo de correspondencia (specs 008, 010 y 011)
+-- Recorre radicación → reparto → respuesta → aprobación → salida y los permisos.
 -- Usa usuarios ficticios y termina en ROLLBACK: no deja datos. Ejecutar en una
 -- base de PRUEBAS con todas las migraciones aplicadas:
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/correspondencia.sql
@@ -29,6 +29,12 @@ begin
   if p is not true then raise exception 'NO SE CUMPLE: %', p_que; end if;
 end $$;
 
+-- Entrada sin etiqueta recibida por la oficina PRUEBA-2, para la oficina PRUEBA-O.
+create function pg_temp.entrada(p jsonb) returns jsonb language sql as $$
+  select public.radicar_correspondencia('{"sentido":"entrada","tipo":"carta","medio":"ventanilla","remitente":"A","asunto":"C",
+    "recibe_oficina_id":"00000000-0000-4000-9000-000000000003","destino_oficina_id":"00000000-0000-4000-9000-000000000002"}'::jsonb || p)
+$$;
+
 -- 1: administrador · 2: ventanilla · 3: responsable · 4 y 5: aprobadores
 -- 6: ajeno · 7: consulta de la oficina
 insert into auth.users (id, email)
@@ -36,7 +42,7 @@ select ('00000000-0000-4000-8000-00000000000' || n)::uuid, 'prueba' || n || '@co
 from generate_series(1, 7) n;
 alter table public.perfiles disable trigger perfiles_proteger_before_update;
 update public.perfiles set activo = true, rol = case right(usuario_id::text, 1)
-    when '1' then 'administrador' when '7' then 'consulta' when '4' then 'gestor'
+    when '1' then 'administrador' when '7' then 'consulta' when '4' then 'gestor' when '5' then 'gestor'
     else 'colaborador' end::public.rol_usuario
   where usuario_id::text like '00000000-0000-4000-8000-%';
 alter table public.perfiles enable trigger perfiles_proteger_before_update;
@@ -64,25 +70,27 @@ set local role authenticated;
 
 -- Radicación (CA-1, CA-2)
 select pg_temp.soy('00000000-0000-4000-8000-000000000003');
-select pg_temp.falla($$select public.radicar_correspondencia('{"sentido":"entrada"}')$$, 'Solo la ventanilla');
+select pg_temp.falla($$select pg_temp.entrada('{}')$$, 'número de la etiqueta');
+select pg_temp.falla($$select pg_temp.entrada('{"sentido":"interna"}')$$, 'correo electrónico');
+select pg_temp.falla($$select pg_temp.entrada('{"destino_oficina_id":""}')$$, 'dependencia destinataria');
+select pg_temp.falla($$select pg_temp.entrada('{"recepcion_fecha":"2100-01-01"}')$$, 'futura');
 select pg_temp.falla($$insert into public.correspondencia (sentido) values ('entrada')$$, 'permission denied');
-select pg_temp.falla($$select public.correspondencia_siguiente_radicado('entrada')$$, 'permission denied');
+select pg_temp.falla($$select public.correspondencia_siguiente_radicado('entrada', null)$$, 'permission denied');
 select pg_temp.soy('00000000-0000-4000-8000-000000000002');
-select pg_temp.falla($$select public.radicar_correspondencia('{"sentido":"entrada","tipo":"pqrsf","medio":"ventanilla","remitente":"A","destinatario":"B","asunto":"C"}')$$, 'plazo');
+select pg_temp.falla($$select pg_temp.entrada('{"tipo":"pqrsf"}')$$, 'plazo');
 create temp table t as
-select (public.radicar_correspondencia(jsonb_build_object('sentido', 'entrada', 'tipo', 'pqrsf',
+select (pg_temp.entrada(jsonb_build_object('tipo', 'pqrsf',
   'medio', 'ventanilla', 'remitente', 'Ana', 'destinatario', 'Rectoría', 'asunto', 'Petición', 'folios', '2',
   'plazo_id', (select id from public.correspondencia_plazos where dias_habiles = 15)))) as e,
   null::uuid as s;
-select pg_temp.afirma((select e ->> 'radicado' from t) ~ '^E-\d{4}-\d{6}$', 'formato del radicado');
+select pg_temp.afirma((select e ->> 'radicado' from t) ~ '^E-PRUEBA2-\d{4}-0001-[2-9A-HJ-NP-Z]{4}$', 'formato del radicado');
 select pg_temp.afirma(
-  (select substr(public.radicar_correspondencia('{"sentido":"entrada","tipo":"carta","medio":"mensajeria","remitente":"A","destinatario":"B","asunto":"C"}') ->> 'radicado', 8)::int)
-  = (select substr(e ->> 'radicado', 8)::int + 1 from t), 'consecutivo');
+  split_part(pg_temp.entrada('{}') ->> 'radicado', '-', 4) = '0002', 'consecutivo');
 select pg_temp.afirma((select vence_en from public.correspondencia, t where id = (e ->> 'id')::uuid)
   = public.sumar_dias_habiles(public.hoy_colombia(), 15), 'vencimiento');
 
 -- Participantes y corrección con traza (spec 010)
-create temp table k as select (public.radicar_correspondencia(jsonb_build_object('sentido', 'entrada', 'tipo', 'carta',
+create temp table k as select (pg_temp.entrada(jsonb_build_object(
   'medio', 'ventanilla', 'remitente', 'Anna', 'remitente_tipo', 'estudiante', 'remitente_documento', ' 123 ',
   'destinatario', 'Rectoría', 'asunto', 'Reingreso', 'formato', 'fisico', 'referencia', '1100-1',
   'destino_oficina_id', '00000000-0000-4000-9000-000000000002')) ->> 'id')::uuid as id;
@@ -92,6 +100,7 @@ select pg_temp.soy('00000000-0000-4000-8000-000000000007');
 select pg_temp.afirma((select count(*) from public.correspondencia) = 0, 'la dependencia destinataria no da acceso');
 select pg_temp.soy('00000000-0000-4000-8000-000000000003');
 select pg_temp.falla($$select public.corregir_correspondencia(id, '{}', 'x') from k$$, 'Solo la ventanilla');
+select pg_temp.falla($$select public.repartir_correspondencia(id, null, null, null) from k$$, 'permiso');
 select pg_temp.soy('00000000-0000-4000-8000-000000000002');
 create temp table d as select '{"remitente":"Ana","remitente_tipo":"estudiante","remitente_documento":"123","destinatario":"Rectoría","asunto":"Reingreso","medio":"ventanilla","formato":"fisico","referencia":"1100-1","folios":"1"}'::jsonb
   || '{"destino_oficina_id":"00000000-0000-4000-9000-000000000002"}' as p;
@@ -135,11 +144,9 @@ select pg_temp.afirma((select remitente_tipo = 'administrativo' and destinatario
 select pg_temp.falla($$select public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e ->> 'id', 'tipo', 'carta', 'destinatario', 'Ana', 'asunto', 'Otra')) from t$$, 'ya tiene una respuesta');
 -- El número se obtiene al registrar (etapa 5) y ya no cambia.
 create temp table num as select radicado as r from public.correspondencia, t where id = s;
-select pg_temp.afirma((select r from num) ~ '^S-\d{4}-\d{6}$', 'la salida nace radicada');
-select pg_temp.falla($$select public.radicar_salida_correspondencia(s, 'mensajeria') from t$$, 'Adjunta el PDF');
+select pg_temp.afirma((select r from num) ~ '^S-PRUEBAO-\d{4}-0001$', 'la salida nace radicada');
 select pg_temp.falla($$select public.cerrar_correspondencia((e ->> 'id')::uuid, 'x') from t$$, 'respuesta en curso');
-select pg_temp.falla($$select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004']::uuid[]) from t$$, 'Adjunta el PDF');
-select public.adjuntar_soporte_correspondencia(s, 'prueba-f3', null, 'P.pdf', repeat('c', 64)) from t;
+select pg_temp.falla($$select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000006']::uuid[]) from t$$, 'rol de gestor');
 select pg_temp.falla($$select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000003']::uuid[]) from t$$, 'no puede aprobarla');
 select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000005']::uuid[]) from t;
 select pg_temp.falla($$select public.adjuntar_soporte_correspondencia(s, 'prueba-f4', null, 'P.pdf', repeat('d', 64)) from t$$, 'no puede cambiar');
@@ -154,8 +161,6 @@ select pg_temp.falla($$select public.radicar_salida_correspondencia(s, 'mensajer
 -- Segunda ronda, completa
 select pg_temp.soy('00000000-0000-4000-8000-000000000003');
 select pg_temp.falla($$select public.radicar_salida_correspondencia(s, 'mensajeria') from t$$, 'estado actual');
-select pg_temp.falla($$select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004']::uuid[]) from t$$, 'para corregir');
-select public.adjuntar_soporte_correspondencia(s, 'prueba-f4', null, 'P.pdf', repeat('d', 64)) from t;
 select public.enviar_correspondencia_aprobacion(s, array['00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000005']::uuid[]) from t;
 select pg_temp.soy('00000000-0000-4000-8000-000000000004');
 select pg_temp.afirma((select public.decidir_correspondencia(s, true, null, '10.0.0.1') ->> 'siguiente' from t) = '00000000-0000-4000-8000-000000000005', 'pasa al siguiente');
@@ -172,7 +177,8 @@ select pg_temp.falla($$select public.radicar_salida_correspondencia(s, null) fro
 select pg_temp.afirma((select public.radicar_salida_correspondencia(s, 'mensajeria') = r from t, num), 'el radicado no cambia al enviar');
 select pg_temp.afirma((select estado = 'enviada' and cerrado_en is not null from public.correspondencia, t where id = s), 'enviada con fecha');
 select pg_temp.afirma((select estado from public.correspondencia, t where id = (e ->> 'id')::uuid) = 'cerrada', 'la entrada se cierra');
-select pg_temp.afirma((select count(*) from public.correspondencia_firmas, t where correspondencia_id = s and hash_sha256 = repeat('d', 64)) = 2, 'dos firmas con el hash del PDF');
+select pg_temp.afirma((select count(*) from public.correspondencia_bitacora, t where correspondencia_id = s and accion = 'visto_bueno') = 2
+  and (select count(*) from public.correspondencia_firmas) = 0, 'dos aprobaciones registradas, sin firma electrónica');
 select pg_temp.falla($$select public.anular_correspondencia(s, 'x') from t$$, 'ya no se puede anular');
 select pg_temp.falla($$delete from public.correspondencia_bitacora$$, 'permission denied');
 
@@ -187,6 +193,7 @@ select public.guardar_proyecto_correspondencia(a, '{"tipo":"carta","destinatario
 select pg_temp.afirma((select detalle from public.correspondencia_bitacora, v where correspondencia_id = a and accion = 'modificada')
   = 'Asunto: «Y» → «Y2»', 'traza al corregir una salida');
 select pg_temp.falla($$select public.guardar_proyecto_correspondencia(a, '{"tipo":"carta","destinatario":"X","asunto":"Y2","requiere_recibido":"on"}') from v$$, 'No hay cambios');
+create temp table antes2 as select radicado from public.correspondencia, v where id = a;
 select public.anular_correspondencia(b, 'No se envió') from v;
 select pg_temp.afirma((select radicado is not null from public.correspondencia, v where id = b), 'la anulada conserva su número');
 select public.adjuntar_soporte_correspondencia(a, 'sal-f1', null, 'S.pdf', repeat('5', 64)) from v;
@@ -212,7 +219,7 @@ select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_bui
 select public.marcar_recibido_correspondencia(a, false) from v;
 
 -- Reasignar con una respuesta en curso (CA-28)
-create temp table rr as select (public.radicar_correspondencia('{"sentido":"entrada","tipo":"carta","medio":"ventanilla","remitente":"A","destinatario":"B","asunto":"Reasignar"}') ->> 'id')::uuid as e, null::uuid as s;
+create temp table rr as select (pg_temp.entrada('{"asunto":"Reasignar"}') ->> 'id')::uuid as e, null::uuid as s;
 select public.repartir_correspondencia(e, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', null) from rr;
 select pg_temp.soy('00000000-0000-4000-8000-000000000003');
 update rr set s = public.guardar_proyecto_correspondencia(null, jsonb_build_object('respuesta_a', e, 'tipo', 'carta', 'destinatario', 'A', 'asunto', 'R'));
@@ -235,8 +242,8 @@ select pg_temp.afirma((select public.radicar_salida_correspondencia(id, 'mensaje
 
 -- Planilla de entrega y recibido (spec 010, etapa 3)
 create temp table q as select
-  (public.radicar_correspondencia('{"sentido":"interna","tipo":"memorando","medio":"ventanilla","remitente":"A","destinatario":"B","asunto":"C","requiere_recibido":"on"}') ->> 'id')::uuid as a,
-  (public.radicar_correspondencia('{"sentido":"entrada","tipo":"carta","medio":"ventanilla","remitente":"A","destinatario":"B","asunto":"C","requiere_recibido":""}') ->> 'id')::uuid as b,
+  (pg_temp.entrada('{"requiere_recibido":"on"}') ->> 'id')::uuid as a,
+  (pg_temp.entrada('{"requiere_recibido":""}') ->> 'id')::uuid as b,
   null::uuid as pl;
 select pg_temp.afirma((select requiere_recibido from public.correspondencia, q where id = a)
   and not (select requiere_recibido from public.correspondencia, q where id = b), 'marca de recibido al radicar');
@@ -277,53 +284,73 @@ select pg_temp.afirma((select count(*) from public.correspondencia_planillas) = 
 select pg_temp.soy('00000000-0000-4000-8000-000000000002');
 select public.anular_correspondencia(b, 'Fin de la prueba') from q;
 
--- Internas radicadas por la oficina que envía (spec 010, etapa 4)
-create temp table w as select '{"sentido":"interna","tipo":"memorando","medio":"ventanilla","remitente":"Oficina 2","destinatario":"B","asunto":"Interna propia","requiere_recibido":"on","origen_oficina_id":"00000000-0000-4000-9000-000000000003"}'::jsonb as p, null::uuid as i, null::uuid as pl;
-select pg_temp.soy('00000000-0000-4000-8000-000000000003');
-select pg_temp.falla($$select public.radicar_correspondencia(p) from w$$, 'responsable de la oficina');
-select pg_temp.soy('00000000-0000-4000-8000-000000000007');
-select pg_temp.falla($$select public.radicar_correspondencia(p || '{"origen_oficina_id":"00000000-0000-4000-9000-000000000002"}') from w$$, 'responsable de la oficina');
+-- Etiquetas preimpresas (spec 011): las genera un administrador y las activa
+-- cualquier usuario de trabajo que tenga una.
+select pg_temp.falla($$select public.generar_etiquetas_correspondencia('00000000-0000-4000-9000-000000000002', 1)$$, 'administrador');
+select pg_temp.soy('00000000-0000-4000-8000-000000000001');
+select pg_temp.falla($$select public.generar_etiquetas_correspondencia('00000000-0000-4000-9000-000000000002', 21)$$, 'entre 1 y 20');
+create temp table lote as select public.generar_etiquetas_correspondencia('00000000-0000-4000-9000-000000000002', 1) as id;
+create function pg_temp.sql_etiqueta(p_orden int, p jsonb) returns jsonb language plpgsql as $$
+begin
+  return pg_temp.entrada(jsonb_build_object('recibe_oficina_id', '', 'etiqueta', (select r from et where orden = p_orden)) || p);
+end $$;
+create temp table et as select orden, radicado as r from public.correspondencia_etiquetas join lote on lote = lote.id;
+select pg_temp.afirma((select count(*) = 16 and min(split_part(r, '-', 4)) = '0001' and max(split_part(r, '-', 4)) = '0016'
+  and count(distinct split_part(r, '-', 5)) > 1 from et), '16 números por hoja, con verificación aleatoria');
+select public.anular_etiqueta_correspondencia(r, 'Se dañó') from et where orden = 2;
+select pg_temp.falla($$select public.anular_etiqueta_correspondencia(r, 'x') from et where orden = 2$$, 'sin registrar');
+-- Sin sesión: solo lo que dice la función, y solo con el número completo.
+reset role; set local role anon;
+select pg_temp.falla($$select count(*) from public.correspondencia_etiquetas$$, 'permission denied');
+select pg_temp.falla($$select count(*) from public.correspondencia$$, 'permission denied');
+reset role; grant select on et to anon, authenticated; set local role anon;
+select pg_temp.afirma((select public.consultar_radicado(lower(r)) ->> 'estado' from et where orden = 1) = 'sin_registrar', 'etiqueta entregada y sin registrar');
+select pg_temp.afirma((select public.consultar_radicado(r) from et where orden = 2) is null, 'la anulada no se consulta');
+select pg_temp.afirma((select public.consultar_radicado(left(r, -5)) from et where orden = 1) is null, 'sin el código final no responde');
+reset role; set local role authenticated;
+-- 5 no es de la oficina de la etiqueta: la recibe, la ve y la reparte.
+select pg_temp.soy('00000000-0000-4000-8000-000000000005');
+select pg_temp.afirma((select count(*) from public.correspondencia_etiquetas) = 0, 'solo los administradores listan etiquetas');
+select pg_temp.falla($$select pg_temp.sql_etiqueta(2, '{}')$$, 'anulada');
+select pg_temp.falla($$select pg_temp.sql_etiqueta(1, '{"etiqueta":"E-PRUEBAO-2026-0001"}')$$, 'No existe la etiqueta');
+select pg_temp.falla($$select pg_temp.sql_etiqueta(1, jsonb_build_object('recepcion_fecha', public.hoy_colombia() - 1))$$, 'anterior a la impresión');
+select pg_temp.falla($$select pg_temp.sql_etiqueta(1, '{"cita_radicado":"S-NOEXISTE-2026-0001"}')$$, 'No existe una salida');
+create temp table ee as select (pg_temp.sql_etiqueta(1, jsonb_build_object('asunto', 'Con etiqueta', 'recepcion_nombre', 'Luz',
+  'contacto_correo', 'a@b.co', 'cita_radicado', (select r from num))) ->> 'id')::uuid as id;
+select pg_temp.falla($$select pg_temp.sql_etiqueta(1, '{}')$$, 'ya fue registrada');
+select pg_temp.afirma((select radicado = (select r from et where orden = 1) and destinatario = 'Oficina prueba'
+  and recepcion_nombre = 'Luz' and contacto_correo = 'a@b.co' and cita_radicado = (select r from num)
+  from public.correspondencia join ee using (id)), 'activa la etiqueta con sus datos');
+select public.corregir_correspondencia(id, (select p || '{"asunto":"Con etiqueta","contacto_correo":"c@d.co"}' from d), 'Mal digitado') from ee;
 select pg_temp.soy('00000000-0000-4000-8000-000000000006');
-select pg_temp.falla($$select public.radicar_correspondencia(p || '{"sentido":"entrada"}') from w$$, 'Solo la ventanilla');
-select pg_temp.falla($$select public.radicar_correspondencia(p || '{"sentido":"salida"}') from w$$, 'Solo la ventanilla');
-select pg_temp.falla($$select public.radicar_correspondencia(p || '{"origen_oficina_id":""}') from w$$, 'Solo la ventanilla');
-select pg_temp.falla($$select public.radicar_correspondencia(p || '{"origen_oficina_id":"00000000-0000-4000-9000-000000000002"}') from w$$, 'Solo la ventanilla');
-update w set i = (public.radicar_correspondencia(p) ->> 'id')::uuid;
-select pg_temp.afirma((select count(*) from public.correspondencia where sentido <> 'salida') = 1, 'la oficina ve solo la interna que envió');
-select public.adjuntar_soporte_correspondencia(i, 'int-f1', null, 'I.pdf', repeat('1', 64)) from w;
-select pg_temp.falla($$select public.adjuntar_soporte_correspondencia(i, 'int-f2', null, 'I.pdf', repeat('2', 64)) from w$$, 'no se puede reemplazar');
-select pg_temp.falla($$select public.repartir_correspondencia(i, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', null) from w$$, 'permiso');
-select pg_temp.falla($$select public.corregir_correspondencia(i, p, 'x') from w$$, 'Solo la ventanilla');
-select pg_temp.falla($$select public.anular_correspondencia(i, 'x') from w$$, '');
-select pg_temp.falla($$select public.cerrar_correspondencia(i, 'x') from w$$, 'permiso');
-select pg_temp.soy('00000000-0000-4000-8000-000000000003');
-select pg_temp.falla($$select public.adjuntar_soporte_correspondencia(i, 'int-f3', null, 'I.pdf', repeat('3', 64)) from w$$, 'oficina que envía');
--- La ventanilla corrige la oficina con traza; si no se envía el dato, se conserva.
-select pg_temp.soy('00000000-0000-4000-8000-000000000002');
-select public.corregir_correspondencia(i, (p - 'origen_oficina_id') || '{"asunto":"Interna corregida"}', 'x') from w;
-select pg_temp.afirma((select origen_oficina_id is not null from public.correspondencia, w where id = i), 'conserva la oficina que envía');
-select public.corregir_correspondencia(i, p || '{"asunto":"Interna corregida","origen_oficina_id":"00000000-0000-4000-9000-000000000002"}', 'y') from w;
-select pg_temp.afirma((select detalle from public.correspondencia_bitacora, w where correspondencia_id = i and accion = 'corregida' order by id desc limit 1)
-  = 'Oficina que envía: «Oficina que envía» → «Oficina prueba». Motivo: y', 'traza de la oficina que envía');
-select public.corregir_correspondencia(i, p || '{"asunto":"Interna corregida"}', 'z') from w;
--- Anexo C del manual: la oficina que envía consulta la entrega y su planilla.
-update w set pl = public.crear_planilla_correspondencia(array[i]);
-select public.registrar_entregas_correspondencia(pl, jsonb_build_array(jsonb_build_object('id', i, 'resultado', 'entregada', 'fecha', public.hoy_colombia(), 'recibido_por', 'Eva'))) from w;
-select public.adjuntar_planilla_correspondencia(pl, 'pl-int', null, 'P.pdf', repeat('4', 64)) from w;
+select pg_temp.falla($$select public.repartir_correspondencia(id, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', null) from ee$$, 'permiso');
+-- Citar una salida no deja verla; quien la envió sí ve la entrada que la cita.
+select pg_temp.soy('00000000-0000-4000-8000-000000000005');
+create temp table ea as select (pg_temp.sql_etiqueta(3, jsonb_build_object('cita_radicado', (select radicado from antes2))) ->> 'id')::uuid as id;
+select pg_temp.afirma((select count(*) from public.correspondencia join antes2 using (radicado)) = 0, 'citar no da acceso a la salida');
 select pg_temp.soy('00000000-0000-4000-8000-000000000006');
-select pg_temp.afirma((select recibido_por = 'Eva' from public.correspondencia, w where id = i), 'la oficina que envía ve quién recibió');
-select pg_temp.afirma((select count(*) from public.correspondencia_planillas) = 1, 'y solo la planilla de su interna');
--- Una entrada no guarda oficina que envía.
+select pg_temp.afirma((select count(*) from public.correspondencia join ea using (id)) = 1, 'quien envió la salida ve lo que la cita');
+select pg_temp.soy('00000000-0000-4000-8000-000000000005');
+select public.repartir_correspondencia(id, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', null) from ee;
+select pg_temp.falla($$select public.repartir_correspondencia(id, '00000000-0000-4000-9000-000000000003', '00000000-0000-4000-8000-000000000006', 'x') from ee$$, 'permiso');
+select pg_temp.afirma((select count(*) from public.correspondencia join ee using (id)) = 1, 'quien la radicó la sigue viendo');
+reset role; grant select on ee to anon; set local role anon;
+select pg_temp.afirma((select public.consultar_radicado(r) from et where orden = 1) @> '{"estado":"en_tramite","dependencia":"Oficina prueba"}', 'consulta pública de una en trámite');
+select pg_temp.afirma((select array_agg(k order by k) from et, jsonb_object_keys(public.consultar_radicado(r)) k where orden = 1)
+  = array['asignada','dependencia','estado','finalizada','radicado','recibida','registrada'], 'no expone nombres ni asunto');
+reset role; set local role authenticated;
+-- El plazo cuenta desde que se recibió, no desde que se registró.
 select pg_temp.soy('00000000-0000-4000-8000-000000000002');
-create temp table z as select (public.radicar_correspondencia(p || '{"sentido":"entrada"}') ->> 'id')::uuid as id from w;
-select pg_temp.afirma((select origen_oficina_id is null from public.correspondencia join z using (id)), 'entrada sin oficina que envía');
-select public.anular_correspondencia(id, 'Fin de la prueba') from z;
-select public.cerrar_correspondencia(i, 'Fin de la prueba') from w;
+create temp table pz as select (pg_temp.entrada(jsonb_build_object('recepcion_fecha', public.hoy_colombia() - 10,
+  'plazo_id', (select id from public.correspondencia_plazos where dias_habiles = 15))) ->> 'id')::uuid as id;
+select pg_temp.afirma((select vence_en = public.sumar_dias_habiles(public.hoy_colombia() - 10, 15) from public.correspondencia join pz using (id)), 'vence según la fecha de recibido');
+select public.corregir_correspondencia(id, (select p || jsonb_build_object('recepcion_fecha', public.hoy_colombia() - 5) from d), 'x') from pz;
+select pg_temp.afirma((select vence_en = public.sumar_dias_habiles(public.hoy_colombia() - 5, 15) from public.correspondencia join pz using (id)), 'corregir la fecha recalcula el plazo');
+select public.anular_correspondencia(id, 'Fin de la prueba') from pz;
 
 reset role;
--- CA-8: ni el dueño de la base puede alterar la bitácora ni las firmas.
+-- CA-8: ni el dueño de la base puede alterar la bitácora.
 select pg_temp.falla($$delete from public.correspondencia_bitacora$$, 'append-only');
-select pg_temp.falla($$update public.correspondencia_firmas set ip = 'x'$$, 'append-only');
 
 -- Alertas (CA-5): un solo aviso al vencer
 update public.correspondencia set vence_en = public.hoy_colombia() - 1

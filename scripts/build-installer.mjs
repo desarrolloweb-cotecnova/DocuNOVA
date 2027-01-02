@@ -41,6 +41,7 @@ drop table if exists
   public.correspondencia_pasos,
   public.correspondencia,
   public.correspondencia_planillas,
+  public.correspondencia_etiquetas,
   public.correspondencia_consecutivos,
   public.correspondencia_ventanilla,
   public.correspondencia_plazos,

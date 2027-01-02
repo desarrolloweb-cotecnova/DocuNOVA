@@ -6,6 +6,7 @@
   aplicada. Etapa 5 implementada; migración 0024 aplicada el 2026-12-29.
   Etapa 6 implementada; migración 0025 aplicada el 2026-12-29
 - **Fecha:** 2026-12
+- **Cambios:** la spec 011 reemplaza las etapas 1 y 4 y la firma de CA-25
 - **Depende de:** 008-correspondencia (se amplía, no se reemplaza)
 - **Referencia:** «Software de Ventanilla Única. Guía para la gestión de
   radicados», septiembre de 2023 (_Manual de mensajería V2_). El módulo que

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,9 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { subirADrive } from "@/components/carga-registro";
 import {
-  prepararSoporte,
-  radicar,
-  registrarSoporte,
+  prepararPlanilla,
+  registrarPlanilla,
   type ResultadoCorrespondencia,
 } from "@/app/(app)/correspondencia/actions";
 
@@ -64,7 +62,9 @@ export function FormAccion({
 }) {
   const router = useRouter();
   const [estado, setEstado] = useState(INICIAL);
-  const [pending, iniciar] = useTransition();
+  const [abriendo, setAbriendo] = useState(false);
+  const [enviando, iniciar] = useTransition();
+  const pending = enviando || abriendo;
 
   return (
     <form
@@ -91,8 +91,12 @@ export function FormAccion({
           setEstado(r);
           if (!r.ok) return;
           if (limpiar) form.reset();
-          if (abrir && r.id) router.push(`${ruta}/${r.id}`);
-          else router.refresh();
+          if (abrir && r.id) {
+            // El botón sigue inactivo mientras se abre lo creado: un segundo
+            // clic gastaría otro número.
+            setAbriendo(true);
+            router.push(`${ruta}/${r.id}`);
+          } else router.refresh();
         });
       }}
     >
@@ -113,24 +117,14 @@ function archivoElegido(form: HTMLFormElement): File | null {
   return campo?.files?.[0] ?? null;
 }
 
-type AccionesCarga = {
-  preparar: typeof prepararSoporte;
-  registrar: typeof registrarSoporte;
-};
-const CARGA_SOPORTE: AccionesCarga = {
-  preparar: prepararSoporte,
-  registrar: registrarSoporte,
-};
-
-/** Sube el PDF a Drive y lo vincula a la comunicación o a la planilla. */
-async function subirSoporte(
+/** Sube a Drive la planilla firmada y la cierra. */
+async function subirPlanilla(
   id: string,
   archivo: File,
   onProgreso: (pct: number) => void,
-  { preparar, registrar }: AccionesCarga = CARGA_SOPORTE,
 ): Promise<ResultadoCorrespondencia> {
   try {
-    const destino = await preparar(id, {
+    const destino = await prepararPlanilla(id, {
       nombre: archivo.name,
       tipo: archivo.type,
       tamano: archivo.size,
@@ -143,7 +137,7 @@ async function subirSoporte(
         mensaje: "Drive no devolvió el identificador del archivo.",
       };
     }
-    return await registrar(id, fileId);
+    return await registrarPlanilla(id, fileId);
   } catch (e) {
     return {
       ok: false,
@@ -152,18 +146,14 @@ async function subirSoporte(
   }
 }
 
-export function AdjuntarSoporte({
+export function AdjuntarPlanilla({
   id,
-  reemplaza = false,
-  etiqueta = reemplaza ? "Reemplazar el PDF" : "Adjuntar el PDF",
-  nota = reemplaza ? "" : "Se guarda en Drive con el número de radicado.",
-  carga,
+  etiqueta,
+  nota,
 }: {
   id: string;
-  reemplaza?: boolean;
-  etiqueta?: string;
-  nota?: string;
-  carga?: AccionesCarga;
+  etiqueta: string;
+  nota: string;
 }) {
   const router = useRouter();
   const [estado, setEstado] = useState(INICIAL);
@@ -179,7 +169,7 @@ export function AdjuntarSoporte({
         if (!archivo) return;
         setEstado(INICIAL);
         setProgreso(0);
-        const r = await subirSoporte(id, archivo, setProgreso, carga);
+        const r = await subirPlanilla(id, archivo, setProgreso);
         setProgreso(null);
         setEstado(r);
         if (r.ok) {
@@ -207,103 +197,6 @@ export function AdjuntarSoporte({
         Solo PDF, máximo 25 MB. {nota}
       </p>
       <Mensaje estado={estado} />
-    </form>
-  );
-}
-
-/** Radica y, si se eligió un PDF, lo adjunta con el radicado ya asignado. */
-export function FormRadicar({
-  nota = "También puedes adjuntarlo después de radicar.",
-  children,
-}: {
-  nota?: string;
-  children: React.ReactNode;
-}) {
-  const router = useRouter();
-  const [estado, setEstado] = useState(INICIAL);
-  const [progreso, setProgreso] = useState<number | null>(null);
-  const [pending, setPending] = useState(false);
-
-  // Ya hay radicado: no se vuelve a mostrar el formulario para no duplicarlo.
-  if (estado.id) {
-    return (
-      <div className="flex flex-col gap-3">
-        <Mensaje estado={estado} />
-        <Link
-          href={`/correspondencia/${estado.id}`}
-          className="text-sm text-primary hover:underline"
-        >
-          Abrir la comunicación
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const datos = new FormData(e.currentTarget);
-        const archivo = archivoElegido(e.currentTarget);
-        datos.delete("archivo");
-        setPending(true);
-        setEstado(INICIAL);
-        // Radicada, el botón sigue inactivo hasta que se abre la comunicación:
-        // un segundo clic gastaría otro número.
-        let abriendo = false;
-        try {
-          const r = await radicar(INICIAL, datos);
-          if (r.ok && archivo) {
-            setProgreso(0);
-            const s = await subirSoporte(r.id!, archivo, setProgreso);
-            if (!s.ok) {
-              setEstado({
-                ok: false,
-                id: r.id,
-                mensaje: `${r.mensaje} El soporte no se adjuntó: ${s.mensaje} Inténtalo de nuevo desde la comunicación.`,
-              });
-              return;
-            }
-          }
-          if (r.ok) {
-            abriendo = true;
-            router.push(`/correspondencia/${r.id}`);
-          } else setEstado(r);
-        } catch (error) {
-          unstable_rethrow(error);
-          setEstado({
-            ok: false,
-            mensaje:
-              "Se perdió la conexión. Revisa la bandeja antes de radicar de nuevo.",
-          });
-        } finally {
-          setPending(abriendo);
-          setProgreso(null);
-        }
-      }}
-    >
-      {children}
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="archivo">Soporte digital (PDF)</Label>
-        <Input
-          id="archivo"
-          name="archivo"
-          type="file"
-          accept=".pdf,application/pdf"
-        />
-        <p className="text-xs text-muted-foreground">Máximo 25 MB. {nota}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending}>
-          {progreso !== null
-            ? `Subiendo soporte… ${progreso}%`
-            : pending
-              ? "Radicando…"
-              : "Radicar"}
-        </Button>
-        <Mensaje estado={estado} />
-      </div>
     </form>
   );
 }

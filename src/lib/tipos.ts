@@ -353,7 +353,7 @@ export const TIPO_NOTIFICACION_LABELS: Record<TipoNotificacion, string> = {
   aprobacion_rechazada: "Registro rechazado",
   correspondencia_asignada: "Correspondencia asignada",
   correspondencia_vencimiento: "Vencimiento de correspondencia",
-  correspondencia_por_firmar: "Correspondencia por firmar",
+  correspondencia_por_firmar: "Correspondencia por aprobar",
   correspondencia_decidida: "Avance de correspondencia",
 };
 

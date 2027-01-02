@@ -18,17 +18,23 @@ export function CamposParticipante({
   rol,
   inicial,
   etiquetaContacto,
+  contactoSeparado,
 }: {
   rol: "remitente" | "destinatario";
   inicial?: Partial<Participante>;
-  /** Con ella se pide también el contacto. */
+  /** Con ella se pide también el contacto, en un solo campo. */
   etiquetaContacto?: string;
+  /** Pide correo, teléfono y dirección por separado. */
+  contactoSeparado?: boolean;
 }) {
   const [p, setP] = useState<Participante>({
     nombre: inicial?.nombre ?? "",
     tipo: inicial?.tipo ?? null,
     documento: inicial?.documento ?? null,
     contacto: inicial?.contacto ?? null,
+    correo: inicial?.correo,
+    telefono: inicial?.telefono,
+    direccion: inicial?.direccion,
   });
   const [buscar, setBuscar] = useState("");
   const [sugerencias, setSugerencias] = useState<Participante[]>([]);
@@ -99,7 +105,11 @@ export function CamposParticipante({
                       nombre: s.nombre,
                       tipo: s.tipo ?? p.tipo,
                       documento: s.documento ?? p.documento,
-                      contacto: s.contacto ?? p.contacto,
+                      contacto:
+                        s.contacto ?? s.correo ?? s.direccion ?? p.contacto,
+                      correo: s.correo ?? p.correo,
+                      telefono: s.telefono ?? p.telefono,
+                      direccion: s.direccion ?? p.direccion,
                     });
                     cerrar();
                   }}
@@ -148,6 +158,33 @@ export function CamposParticipante({
           value={p.contacto ?? ""}
           onChange={(e) => setP({ ...p, contacto: e.target.value })}
         />
+      )}
+      {contactoSeparado && (
+        <>
+          <Campo
+            nombre="contacto_correo"
+            etiqueta="Correo (opcional)"
+            type="email"
+            maxLength={200}
+            value={p.correo ?? ""}
+            onChange={(e) => setP({ ...p, correo: e.target.value })}
+          />
+          <Campo
+            nombre="contacto_telefono"
+            etiqueta="Teléfono (opcional)"
+            type="tel"
+            maxLength={50}
+            value={p.telefono ?? ""}
+            onChange={(e) => setP({ ...p, telefono: e.target.value })}
+          />
+          <Campo
+            nombre="contacto_direccion"
+            etiqueta="Dirección (opcional)"
+            maxLength={300}
+            value={p.direccion ?? ""}
+            onChange={(e) => setP({ ...p, direccion: e.target.value })}
+          />
+        </>
       )}
     </fieldset>
   );

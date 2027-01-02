@@ -1,33 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileText, Printer, Reply, Stamp } from "lucide-react";
+import { ArrowLeft, FileText, Reply } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
-import { fechaHora } from "@/lib/fechas";
-import { roleLabel } from "@/lib/roles";
+import { diaISO, fechaHora } from "@/lib/fechas";
 import {
   ACCION_LABELS,
   ESTADO_CORRESPONDENCIA_LABELS,
   FORMATO_LABELS,
   MEDIO_LABELS,
   SENTIDO_LABELS,
+  TEXTO_CITA,
   TIPO_CORRESPONDENCIA_LABELS,
   TIPO_PARTICIPANTE_LABELS,
   estadoEntrega,
   fechaDia,
-  llevaEstampado,
   situacionPlazo,
-  tieneEtiqueta,
   type TipoParticipante,
 } from "@/lib/correspondencia";
 import {
-  enviaCorrespondencia,
   esVentanilla,
   getCorrespondencia,
   getLimitesPlazo,
+  listAprobadoresCorrespondencia,
   listPlazos,
   listResponsablesIds,
   puedeGestionar,
+  recibeCorrespondencia,
   type Vinculada,
 } from "@/services/correspondencia";
 import { listAprobadores } from "@/services/aprobaciones-registros";
@@ -49,7 +48,6 @@ import {
   CamposRecibida,
 } from "@/components/correspondencia-campos";
 import {
-  AdjuntarSoporte,
   CamposReparto,
   FormAccion,
 } from "@/components/correspondencia-formularios";
@@ -83,12 +81,21 @@ export default async function ComunicacionPage({
   const { id } = await params;
   const datos = UUID.test(id) ? await getCorrespondencia(id) : null;
   if (!datos) notFound();
-  const { c, pasos, firmas, bitacora, origen, respuesta, destino, envia } =
-    datos;
+  const {
+    c,
+    pasos,
+    bitacora,
+    origen,
+    respuesta,
+    cita,
+    citadaPor,
+    destino,
+    envia,
+  } = datos;
 
-  const [ventanilla, remite, gestiona, perfil, limites] = await Promise.all([
+  const [ventanilla, recibe, gestiona, perfil, limites] = await Promise.all([
     esVentanilla(),
-    enviaCorrespondencia(id),
+    recibeCorrespondencia(id),
     puedeGestionar(id),
     getPerfilActual(),
     getLimitesPlazo(),
@@ -98,20 +105,14 @@ export default async function ComunicacionPage({
   const editable =
     gestiona && (c.estado === "proyectada" || c.estado === "devuelta");
   const puedeEnviar =
-    gestiona &&
-    c.drive_file_id !== null &&
-    (c.estado === "proyectada" || c.estado === "aprobada");
+    gestiona && (c.estado === "proyectada" || c.estado === "aprobada");
   const puedeRepartir =
-    c.estado === "radicada"
-      ? ventanilla
-      : c.estado === "en_tramite" && gestiona;
+    c.estado === "radicada" ? recibe : c.estado === "en_tramite" && gestiona;
   const puedeAnular =
     (c.es_proyecto ? gestiona : ventanilla) &&
     !["cerrada", "enviada", "anulada"].includes(c.estado) &&
     !respuesta;
-  const puedeAdjuntar = c.es_proyecto
-    ? editable
-    : (ventanilla || remite) && !c.drive_file_id && c.estado !== "anulada";
+  const puedeCorregir = recibe && abierta && !c.es_proyecto;
   const miTurno =
     c.estado === "en_aprobacion" &&
     pasos.some(
@@ -121,17 +122,18 @@ export default async function ComunicacionPage({
         p.aprobador_id === perfil?.usuario_id,
     );
 
-  const [oficinas, responsables, usuarios, plazos, series] = await Promise.all([
-    puedeRepartir || (ventanilla && abierta) ? listOficinas() : [],
-    puedeRepartir ? listResponsablesIds() : ({} as Record<string, string[]>),
-    puedeRepartir || editable ? listAprobadores() : [],
-    ventanilla && abierta ? listPlazos() : [],
-    c.oficina_id && ((ventanilla && abierta) || editable)
-      ? listSeriesPorOficina(c.oficina_id)
-      : [],
-  ]);
+  const [oficinas, responsables, usuarios, aprobadores, plazos, series] =
+    await Promise.all([
+      puedeRepartir || puedeCorregir ? listOficinas() : [],
+      puedeRepartir ? listResponsablesIds() : ({} as Record<string, string[]>),
+      puedeRepartir ? listAprobadores() : [],
+      editable ? listAprobadoresCorrespondencia() : [],
+      ventanilla && abierta ? listPlazos() : [],
+      c.oficina_id && ((ventanilla && abierta) || editable)
+        ? listSeriesPorOficina(c.oficina_id)
+        : [],
+    ]);
 
-  const puedeCorregir = ventanilla && abierta && !c.es_proyecto;
   // Sin repartir se propone la dependencia a la que viene dirigida.
   const oficinaPropuesta = c.oficina_id ?? c.destino_oficina_id ?? "";
   const responsablePropuesto =
@@ -167,19 +169,13 @@ export default async function ComunicacionPage({
           {c.radicado && (
             <div className="flex flex-wrap gap-2 pt-2">
               <CopiarRadicado radicado={c.radicado} />
-              {ventanilla && tieneEtiqueta(c) && (
-                <Button asChild size="sm" variant="outline">
-                  <a
-                    href={`/correspondencia/etiqueta/${c.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Printer className="size-4" />
-                    Imprimir etiqueta
-                  </a>
-                </Button>
-              )}
             </div>
+          )}
+          {c.sentido === "salida" && c.radicado && editable && (
+            <p className="text-sm text-muted-foreground">
+              Inclúyelo en tu documento o correo junto con el texto: «
+              {TEXTO_CITA}».
+            </p>
           )}
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
@@ -203,6 +199,20 @@ export default async function ComunicacionPage({
               <Dato etiqueta="Dependencia destinataria">{destino}</Dato>
             )}
             {c.contacto && <Dato etiqueta="Contacto">{c.contacto}</Dato>}
+            {c.contacto_correo && (
+              <Dato etiqueta="Correo">{c.contacto_correo}</Dato>
+            )}
+            {c.contacto_telefono && (
+              <Dato etiqueta="Teléfono">{c.contacto_telefono}</Dato>
+            )}
+            {c.contacto_direccion && (
+              <Dato etiqueta="Dirección">{c.contacto_direccion}</Dato>
+            )}
+            {c.recepcion_fecha && (
+              <Dato etiqueta="Recibida el">
+                {fechaDia(c.recepcion_fecha)} · {c.recepcion_nombre}
+              </Dato>
+            )}
             <Dato etiqueta="Tipo">{TIPO_CORRESPONDENCIA_LABELS[c.tipo]}</Dato>
             {c.radicado_en && (
               <Dato etiqueta="Radicada el">
@@ -276,48 +286,34 @@ export default async function ComunicacionPage({
           )}
           {origen && <Vinculo titulo="Responde a" v={origen} />}
           {respuesta && <Vinculo titulo="Respuesta" v={respuesta} />}
-
-          <div className="flex flex-col gap-3 border-t pt-4">
-            {c.drive_file_id ? (
-              <div className="flex flex-wrap gap-2">
-                {(llevaEstampado(c) || tieneEtiqueta(c)) && (
-                  <Button
-                    asChild
-                    size="sm"
-                    variant={tieneEtiqueta(c) ? "default" : "outline"}
-                  >
-                    <a
-                      href={`/correspondencia/${c.id}/soporte?radicado`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <Stamp className="size-4" />
-                      {tieneEtiqueta(c)
-                        ? "PDF con sticker"
-                        : "Copia con el radicado estampado"}
-                    </a>
-                  </Button>
-                )}
-                <Button asChild size="sm" variant="outline">
-                  <a
-                    href={`/correspondencia/${c.id}/soporte`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <FileText className="size-4" />
-                    {tieneEtiqueta(c) ? "PDF original" : "Ver el PDF"}
-                  </a>
-                </Button>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Aún no tiene soporte digital.
+          {cita ? (
+            <Vinculo titulo="Responde a nuestro radicado" v={cita} />
+          ) : (
+            c.cita_radicado && (
+              <p className="text-sm">
+                Responde a nuestro radicado{" "}
+                <span className="font-medium">{c.cita_radicado}</span>
               </p>
-            )}
-            {puedeAdjuntar && (
-              <AdjuntarSoporte id={c.id} reemplaza={Boolean(c.drive_file_id)} />
-            )}
-          </div>
+            )
+          )}
+          {citadaPor.map((v) => (
+            <Vinculo key={v.id} titulo="Nos respondieron con" v={v} />
+          ))}
+
+          {c.drive_file_id && (
+            <div className="border-t pt-4">
+              <Button asChild size="sm" variant="outline">
+                <a
+                  href={`/correspondencia/${c.id}/soporte`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <FileText className="size-4" />
+                  Ver el PDF
+                </a>
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -326,20 +322,24 @@ export default async function ComunicacionPage({
           <DecidirAprobacion
             solicitudId={c.id}
             accion={decidirCorrespondencia}
+            firma={false}
           />
         </Seccion>
       )}
 
       {c.estado === "en_tramite" && gestiona && !respuesta && (
         <Seccion titulo="Respuesta">
-          <div>
-            <Button asChild size="sm">
-              <Link href={`/correspondencia/nueva?respuesta_a=${c.id}`}>
-                <Reply className="size-4" />
-                Radicar respuesta
-              </Link>
-            </Button>
-          </div>
+          {/* Las internas de antes se responden por correo. */}
+          {c.sentido === "entrada" && (
+            <div>
+              <Button asChild size="sm">
+                <Link href={`/correspondencia/nueva?respuesta_a=${c.id}`}>
+                  <Reply className="size-4" />
+                  Radicar respuesta
+                </Link>
+              </Button>
+            </div>
+          )}
           <Desplegable titulo="No requiere respuesta">
             <FormAccion
               accion={cerrar}
@@ -355,29 +355,20 @@ export default async function ComunicacionPage({
 
       {editable && (
         <Seccion titulo="Preparar el envío">
-          {c.drive_file_id ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">
-                {c.estado === "devuelta"
-                  ? "Reemplaza el PDF corregido y pide de nuevo la aprobación."
-                  : "Aprobación y firma en DocuNOVA (opcional). Mientras se decide, el PDF no se puede cambiar."}
-              </p>
-              <div>
-                <EnviarAprobacion
-                  registroId={c.id}
-                  usuarios={usuarios.filter(
-                    (u) => u.id !== c.creado_por && u.id !== perfil?.usuario_id,
-                  )}
-                  enviar={enviarCorrespondencia}
-                />
-              </div>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Copia el radicado, escríbelo en tu documento y adjunta el PDF
-              final para poder enviarlo.
-            </p>
-          )}
+          <p className="text-sm text-muted-foreground">
+            {c.estado === "devuelta"
+              ? "Corrige el documento y pide de nuevo la aprobación."
+              : "Si el documento necesita un visto bueno, pide la aprobación (opcional). Queda registrado quién aprobó y cuándo."}
+          </p>
+          <div>
+            <EnviarAprobacion
+              registroId={c.id}
+              usuarios={aprobadores.filter(
+                (u) => u.id !== c.creado_por && u.id !== perfil?.usuario_id,
+              )}
+              enviar={enviarCorrespondencia}
+            />
+          </div>
           <Desplegable titulo="Corregir los datos">
             <FormAccion accion={guardarProyecto} boton="Guardar cambios">
               {idOculto}
@@ -392,8 +383,8 @@ export default async function ComunicacionPage({
         <Seccion titulo="Registrar el envío">
           <p className="text-sm text-muted-foreground">
             Hazlo cuando el documento salga: por correo o entregado en
-            recepción. Revisa que el PDF lleve el radicado
-            {c.radicado && ` ${c.radicado}`}; después no se puede cambiar.
+            recepción. Revisa que lleve el radicado
+            {c.radicado && ` ${c.radicado}`}.
           </p>
           <FormAccion
             accion={enviarSalida}
@@ -492,7 +483,7 @@ export default async function ComunicacionPage({
         (ventanilla &&
           c.radicado &&
           c.estado !== "anulada" &&
-          (!c.es_proyecto || c.estado === "enviada"))) && (
+          !c.es_proyecto)) && (
         <Seccion titulo="Entrega">
           <p className="text-sm">
             {estadoEntrega(c) ?? "No requiere firma de recibido"}
@@ -553,56 +544,49 @@ export default async function ComunicacionPage({
             variante="outline"
           >
             {idOculto}
-            <CamposRecibida sentido={c.sentido} oficinas={oficinas} c={c} />
+            <CamposRecibida
+              oficinas={oficinas}
+              hoy={diaISO(new Date())}
+              c={c}
+            />
             <Campo
               nombre="motivo"
               etiqueta="Motivo de la corrección"
               required
             />
             <p className="text-xs text-muted-foreground">
-              El radicado y la fecha no cambian. Si corriges folios, anexos o
-              destinatario de una entrada, imprime de nuevo la etiqueta.
+              El radicado y la fecha de registro no cambian. Si corriges la
+              fecha de recibido, el plazo se vuelve a calcular.
             </p>
           </FormAccion>
         </Desplegable>
       )}
 
       {pasos.length > 0 && (
-        <Seccion titulo="Aprobación y firmas">
+        <Seccion titulo="Aprobación">
           <ol className="divide-y text-sm">
-            {pasos.map((p) => {
-              const firma = firmas.find((f) => f.paso_id === p.id);
-              return (
-                <li key={p.id} className="flex flex-col gap-1 py-3">
-                  <span className="flex flex-wrap justify-between gap-2">
-                    <span className="font-medium">
-                      {p.orden}. {p.aprobador_nombre}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {p.estado === "aprobado"
-                        ? "Aprobó y firmó"
-                        : p.estado === "rechazado"
-                          ? "Devolvió"
-                          : c.estado !== "en_aprobacion"
-                            ? "Sin decidir"
-                            : p.ronda === c.ronda && p.orden === c.paso_actual
-                              ? "En turno"
-                              : "Pendiente"}
-                      {c.ronda > 1 && ` · envío ${p.ronda}`}
-                    </span>
+            {pasos.map((p) => (
+              <li key={p.id} className="flex flex-col gap-1 py-3">
+                <span className="flex flex-wrap justify-between gap-2">
+                  <span className="font-medium">
+                    {p.orden}. {p.aprobador_nombre}
                   </span>
-                  {p.comentario && <span>{p.comentario}</span>}
-                  {firma && (
-                    <span className="text-xs break-all text-muted-foreground">
-                      {firma.firmante_nombre} ({roleLabel(firma.rol)}) ·{" "}
-                      {fechaHora(firma.firmado_en)}
-                      {firma.ip && ` · IP ${firma.ip}`} · SHA-256{" "}
-                      {firma.hash_sha256}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
+                  <span className="text-muted-foreground">
+                    {p.estado === "aprobado"
+                      ? `Aprobó · ${fechaHora(p.decidido_en!)}`
+                      : p.estado === "rechazado"
+                        ? `Devolvió · ${fechaHora(p.decidido_en!)}`
+                        : c.estado !== "en_aprobacion"
+                          ? "Sin decidir"
+                          : p.ronda === c.ronda && p.orden === c.paso_actual
+                            ? "En turno"
+                            : "Pendiente"}
+                    {c.ronda > 1 && ` · envío ${p.ronda}`}
+                  </span>
+                </span>
+                {p.comentario && <span>{p.comentario}</span>}
+              </li>
+            ))}
           </ol>
         </Seccion>
       )}

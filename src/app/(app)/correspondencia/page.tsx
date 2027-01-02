@@ -5,10 +5,11 @@ import {
   ChevronRight,
   ClipboardCheck,
   Download,
-  PenLine,
+  ListChecks,
   Plus,
   Search,
   Settings2,
+  Tags,
 } from "lucide-react";
 import { APP_NAME } from "@/lib/config";
 import { apruebaTRD, creaRegistros } from "@/lib/roles";
@@ -33,7 +34,7 @@ import {
   getResumenCorrespondencia,
   leerFiltros,
   listCorrespondencia,
-  listCorrespondenciaPorFirmar,
+  listCorrespondenciaPorAprobar,
   type FiltrosBandeja,
   type Vista,
 } from "@/services/correspondencia";
@@ -86,14 +87,14 @@ export default async function CorrespondenciaPage({
     rol,
     ventanilla,
     resumen,
-    porFirmar,
+    porAprobar,
     oficinas,
     { filas, total, error },
   ] = await Promise.all([
     rolDelUsuario(),
     esVentanilla(),
     getResumenCorrespondencia(limites),
-    listCorrespondenciaPorFirmar(),
+    listCorrespondenciaPorAprobar(),
     listOficinas(),
     listCorrespondencia({ ...filtros, pagina, ...limites }),
   ]);
@@ -109,35 +110,36 @@ export default async function CorrespondenciaPage({
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
       <div className="flex flex-wrap gap-2">
+        {creaRegistros(rol) && (
+          <Button asChild size="sm">
+            <Link href="/correspondencia/nueva?sentido=entrada">
+              <Plus className="size-4" />
+              Radicar entrada
+            </Link>
+          </Button>
+        )}
         {ventanilla && (
-          <>
-            <Button asChild size="sm">
-              <Link href="/correspondencia/nueva?sentido=entrada">
-                <Plus className="size-4" />
-                Radicar entrada
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/correspondencia/planillas">
-                <ClipboardCheck className="size-4" />
-                Entregas
-              </Link>
-            </Button>
-          </>
+          <Button asChild size="sm" variant="outline">
+            <Link href="/correspondencia/planillas">
+              <ClipboardCheck className="size-4" />
+              Entregas
+            </Link>
+          </Button>
         )}
         {creaRegistros(rol) && (
-          <>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/correspondencia/nueva?sentido=interna">
-                Radicar interna
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/correspondencia/nueva?sentido=salida">
-                Radicar salida
-              </Link>
-            </Button>
-          </>
+          <Button asChild size="sm" variant="outline">
+            <Link href="/correspondencia/nueva?sentido=salida">
+              Radicar salida
+            </Link>
+          </Button>
+        )}
+        {apruebaTRD(rol) && (
+          <Button asChild size="sm" variant="outline">
+            <Link href="/correspondencia/etiquetas">
+              <Tags className="size-4" />
+              Etiquetas
+            </Link>
+          </Button>
         )}
         {apruebaTRD(rol) && (
           <Button asChild size="sm" variant="ghost" className="sm:ml-auto">
@@ -149,17 +151,17 @@ export default async function CorrespondenciaPage({
         )}
       </div>
 
-      {porFirmar.length > 0 && (
+      {porAprobar.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <PenLine className="size-4 text-primary" />
-              Pendientes de mi firma ({porFirmar.length})
+              <ListChecks className="size-4 text-primary" />
+              Pendientes de mi aprobación ({porAprobar.length})
             </CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="divide-y">
-              {porFirmar.map((c) => (
+              {porAprobar.map((c) => (
                 <li key={c.id}>
                   <Link
                     href={`/correspondencia/${c.id}`}
@@ -295,7 +297,7 @@ export default async function CorrespondenciaPage({
 
       {error ? (
         <p className="text-sm text-destructive">
-          No se pudo cargar la correspondencia. Verifica que la migración 0023
+          No se pudo cargar la correspondencia. Verifica que la migración 0028
           esté aplicada en Supabase.
         </p>
       ) : filas.length === 0 ? (
