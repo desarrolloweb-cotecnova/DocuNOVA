@@ -1,12 +1,12 @@
 import "server-only";
-import nodemailer from "nodemailer";
 
 /**
- * Correo saliente por SMTP (spec 012). Sin CORREO_USUARIO y CORREO_CLAVE no se
- * envía nada y la aplicación sigue funcionando. Ver docs/VENTANILLA.md.
+ * Correo saliente por Resend (spec 012), con las mismas variables que CrediNOVA.
+ * Sin ellas no se envía nada y la aplicación sigue funcionando. Ver
+ * docs/VENTANILLA.md.
  */
 export function correoConfigurado(): boolean {
-  return Boolean(process.env.CORREO_USUARIO && process.env.CORREO_CLAVE);
+  return Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL);
 }
 
 /** Envía un correo; devuelve false si no está configurado o falló. */
@@ -17,31 +17,29 @@ export async function enviarCorreo(mensaje: {
   html: string;
 }): Promise<boolean> {
   if (!correoConfigurado()) return false;
-  const usuario = process.env.CORREO_USUARIO!;
-  const puerto = Number(process.env.CORREO_PUERTO ?? 465);
   try {
-    await nodemailer
-      .createTransport({
-        host: process.env.CORREO_SERVIDOR ?? "smtp.gmail.com",
-        port: puerto,
-        secure: puerto === 465,
-        requireTLS: puerto !== 465,
-        auth: { user: usuario, pass: process.env.CORREO_CLAVE },
-        connectionTimeout: 10_000,
-        greetingTimeout: 10_000,
-        socketTimeout: 15_000,
-      })
-      .sendMail({
-        from: { name: "Ventanilla Cotecnova", address: usuario },
-        // Como objeto: lo escrito no se interpreta como varios destinatarios.
-        to: { name: "", address: mensaje.para },
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        from: `Ventanilla Cotecnova <${process.env.RESEND_FROM_EMAIL}>`,
+        to: [mensaje.para],
         subject: mensaje.asunto,
         text: mensaje.texto,
         html: mensaje.html,
-      });
-    return true;
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    // Clave o dominio sin verificar, o cupo diario agotado (429).
+    if (!res.ok) {
+      console.error("Resend rechazó el correo:", res.status, await res.text());
+    }
+    return res.ok;
   } catch (e) {
-    console.error("No se pudo enviar el correo", (e as Error).message);
+    console.error("No se pudo enviar el correo:", (e as Error).message);
     return false;
   }
 }

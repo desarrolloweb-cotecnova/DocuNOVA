@@ -13,13 +13,19 @@
 
 ## 2. Correo del comprobante
 
-1. Crea o elige la cuenta que enviará, por ejemplo `ventanilla@cotecnova.edu.co`.
-2. En esa cuenta activa la verificación en dos pasos y crea una **contraseña de
-   aplicación** en <https://myaccount.google.com/apppasswords>.
-3. En Vercel define `CORREO_USUARIO` (la cuenta) y `CORREO_CLAVE` (la contraseña de
-   aplicación, no la de la cuenta). Vuelve a publicar.
+Se envía con **Resend**, la misma plataforma de CrediNOVA.
 
-Sin este paso todo funciona, pero el comprobante solo se muestra en pantalla.
+1. En <https://resend.com/domains> comprueba que `cotecnova.edu.co` aparezca como
+   *Verified*.
+2. En <https://resend.com/api-keys> crea una clave **nueva** para DocuNOVA, con
+   permiso *Sending access* y limitada a ese dominio. No reutilices la de
+   CrediNOVA: así puedes revocar una sin afectar la otra.
+3. En Vercel define `RESEND_API_KEY` (la clave) y `RESEND_FROM_EMAIL` (por ejemplo,
+   `ventanilla@cotecnova.edu.co`). Vuelve a publicar.
+
+El cupo de envíos es de la cuenta de Resend: si es la misma, lo comparten las dos
+aplicaciones. Si se agota, la radicación se completa igual y el comprobante queda
+solo en pantalla. Sin este paso ocurre lo mismo.
 
 ## 3. Enlaces en la página institucional
 
