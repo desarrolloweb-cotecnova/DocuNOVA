@@ -337,6 +337,11 @@ export const TIPOS_NOTIFICACION = [
   "correspondencia_vencimiento",
   "correspondencia_por_firmar",
   "correspondencia_decidida",
+  "reunion_convocada",
+  "reunion_recordatorio",
+  "reunion_novedad",
+  "acta_por_aprobar",
+  "acta_novedad",
 ] as const;
 export type TipoNotificacion = (typeof TIPOS_NOTIFICACION)[number];
 
@@ -355,6 +360,11 @@ export const TIPO_NOTIFICACION_LABELS: Record<TipoNotificacion, string> = {
   correspondencia_vencimiento: "Vencimiento de correspondencia",
   correspondencia_por_firmar: "Correspondencia por aprobar",
   correspondencia_decidida: "Avance de correspondencia",
+  reunion_convocada: "Invitación a reunión",
+  reunion_recordatorio: "Recordatorio de reunión",
+  reunion_novedad: "Novedad de reunión",
+  acta_por_aprobar: "Acta por aprobar",
+  acta_novedad: "Novedad de acta",
 };
 
 // -----------------------------------------------------------------------------
@@ -371,7 +381,12 @@ export const ESTADO_SOLICITUD_LABELS: Record<EstadoSolicitud, string> = {
 export type EstadoPaso = "pendiente" | "aprobado" | "rechazado";
 
 export type EntidadNotificacion =
-  "serie" | "oficina" | "documento" | "registro" | "correspondencia";
+  | "serie"
+  | "oficina"
+  | "documento"
+  | "registro"
+  | "correspondencia"
+  | "reunion";
 
 export type Notificacion = {
   id: string;

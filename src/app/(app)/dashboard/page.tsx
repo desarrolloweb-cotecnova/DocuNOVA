@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  CalendarClock,
   ClipboardCheck,
   FileStack,
   Mail,
@@ -15,6 +16,7 @@ import { APP_NAME } from "@/lib/config";
 import { fechaCorta } from "@/lib/fechas";
 import { roleLabel, apruebaTRD, gestionaUsuarios } from "@/lib/roles";
 import { getPerfilActual } from "@/services/perfiles";
+import { getMisPendientes } from "@/services/reuniones";
 import { listRegistrosRecientes } from "@/services/registros";
 import {
   getLimitesPlazo,
@@ -34,12 +36,14 @@ export default async function PanelPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [perfil, recientes, correspondencia, porAprobar] = await Promise.all([
-    getPerfilActual(),
-    listRegistrosRecientes(5),
-    getLimitesPlazo().then(getResumenCorrespondencia),
-    listCorrespondenciaPorAprobar(),
-  ]);
+  const [perfil, recientes, correspondencia, porAprobar, reuniones] =
+    await Promise.all([
+      getPerfilActual(),
+      listRegistrosRecientes(5),
+      getLimitesPlazo().then(getResumenCorrespondencia),
+      listCorrespondenciaPorAprobar(),
+      getMisPendientes(),
+    ]);
 
   const [{ count: docsCount }, { count: misRegistros }] = await Promise.all([
     supabase
@@ -63,6 +67,8 @@ export default async function PanelPage() {
       .eq("estado_aprobacion", "en_revision");
     enRevision = count ?? 0;
   }
+
+  const reunionesPendientes = Object.values(reuniones).flat().length;
 
   const nombre = perfil?.nombre_completo ?? user?.email ?? "";
   const meta = user?.user_metadata ?? {};
@@ -137,6 +143,22 @@ export default async function PanelPage() {
           <span>
             Tienes <strong>{porAprobar.length}</strong> comunicación(es)
             pendiente(s) de tu aprobación.
+          </span>
+          <ArrowRight className="ml-auto size-4 text-primary" />
+        </Link>
+      )}
+
+      {reunionesPendientes > 0 && (
+        <Link
+          href="/reuniones"
+          className="flex items-center gap-3 rounded-lg border bg-card p-4 text-sm transition-colors hover:bg-accent"
+        >
+          <CalendarClock className="size-5 text-primary" />
+          <span>
+            Reuniones: <strong>{reuniones.porAprobar.length}</strong> acta(s)
+            por aprobar, <strong>{reuniones.porRedactar.length}</strong> por
+            redactar y <strong>{reuniones.porResponder.length}</strong>{" "}
+            invitación(es) sin responder.
           </span>
           <ArrowRight className="ml-auto size-4 text-primary" />
         </Link>

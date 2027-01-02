@@ -20,6 +20,8 @@ export function notificacionHref(n: Notificacion): string {
       return n.tipo === "aprobacion_pendiente" ? "/documentos" : "/registros";
     case "correspondencia":
       return `/correspondencia/${n.entidad_id}`;
+    case "reunion":
+      return `/reuniones/${n.entidad_id}`;
     default:
       return "/notificaciones";
   }

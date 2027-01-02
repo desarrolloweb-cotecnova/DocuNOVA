@@ -23,9 +23,8 @@ export type NavItem = {
 
 /**
  * Navegación principal. La visibilidad de cada módulo por rol se define en
- * `puedeVerModulo` (src/lib/roles.ts). Los ítems deshabilitados corresponden a
- * módulos de próximas fases (Reuniones) y solo se muestran a
- * los roles con acceso amplio (aprobadores).
+ * `puedeVerModulo` (src/lib/roles.ts). Un ítem deshabilitado (módulo de una
+ * próxima fase) solo se muestra a los roles con acceso amplio (aprobadores).
  */
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Panel", icon: LayoutDashboard },
@@ -35,17 +34,11 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/registros", label: "Registros", icon: ClipboardCheck },
   { href: "/consulta", label: "Consulta", icon: Search },
   { href: "/correspondencia", label: "Correspondencia", icon: Mail },
+  { href: "/reuniones", label: "Reuniones", icon: CalendarClock },
   { href: "/memoria", label: "Memoria Corporativa", icon: Library },
   // Configuración: usuarios, estructura organizacional, componentes de Memoria
   // Corporativa y monitoreo de Supabase.
   { href: "/configuracion", label: "Configuración", icon: Settings },
-  // Próximamente
-  {
-    href: "/reuniones",
-    label: "Reuniones",
-    icon: CalendarClock,
-    disabled: true,
-  },
 ];
 
 /** Filtra la navegación según el rol del usuario. */
@@ -67,6 +60,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/registros": "Registros",
   "/consulta": "Consulta",
   "/correspondencia": "Correspondencia",
+  "/reuniones": "Reuniones",
   "/memoria": "Memoria Corporativa",
   "/configuracion": "Configuración",
   "/perfil": "Mi perfil",
