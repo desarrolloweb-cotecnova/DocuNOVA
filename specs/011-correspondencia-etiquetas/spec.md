@@ -8,6 +8,9 @@
   radicado; de la 010, las etapas 1 (etiqueta térmica y estampado) y 4 (internas),
   y CA-25 en cuanto a la firma.
 
+> La [spec 012](../012-ventanilla-virtual/spec.md) exige activar las etiquetas en
+> orden y da serie propia a las entradas sin etiqueta (CA-5, CA-7 y CA-8).
+
 ## 1. Por qué
 
 Una impresora térmica por dependencia resultó muy costosa. Los administradores

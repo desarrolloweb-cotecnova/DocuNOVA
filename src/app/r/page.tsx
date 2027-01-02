@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { APP_NAME } from "@/lib/config";
 import { fechaCorta } from "@/lib/fechas";
 import {
   fechaDia,
@@ -10,11 +9,11 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { consultarRadicado } from "@/services/correspondencia";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { ConsultaRadicadoForm } from "@/components/consulta-radicado";
+import { PortalPublico, TarjetaPortal } from "@/components/portal-publico";
 
 export const metadata: Metadata = {
-  title: `Consulta tu radicado — ${APP_NAME}`,
+  title: "Consulta tu radicado — Cotecnova",
   robots: { index: false, follow: false },
   // El número da acceso a la consulta: que no viaje a otros sitios.
   referrer: "no-referrer",
@@ -47,7 +46,7 @@ export default async function ConsultaPage({
       c = radicado ? await consultarRadicado(radicado) : null;
       if (!c) {
         error =
-          "No encontramos ese radicado. Escríbelo tal como aparece en tu etiqueta, con los cuatro caracteres finales.";
+          "No encontramos ese radicado. Solo se consulta lo que radicaste ante Cotecnova: escríbelo tal como aparece en tu etiqueta o comprobante, con los cuatro caracteres finales.";
       }
     } catch {
       error = "No pudimos hacer la consulta. Inténtalo en unos minutos.";
@@ -81,72 +80,57 @@ export default async function ConsultaPage({
     : [];
 
   return (
-    <main className="flex min-h-screen items-start justify-center bg-muted/40 p-4 sm:items-center">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <p className="text-sm font-semibold text-primary">COTECNOVA</p>
-          <CardTitle>Consulta tu radicado</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
-          <form className="flex flex-col gap-2" action="/r">
-            <label htmlFor="n" className="text-sm">
-              Número de radicado
-            </label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                id="n"
-                name="n"
-                required
-                autoComplete="off"
-                spellCheck={false}
-                defaultValue={radicado ?? escrito}
-                placeholder="E-1011-2026-0001-K7QP"
-                className="min-w-0 font-mono uppercase sm:flex-1"
-              />
-              <Button type="submit">Consultar</Button>
-            </div>
-          </form>
+    <PortalPublico
+      titulo="Consulta tu"
+      acento="radicado"
+      descripcion="Mira en qué va lo que radicaste en la ventanilla física o en la virtual."
+    >
+      <div className="mx-auto max-w-xl">
+        <TarjetaPortal titulo="Estado de tu trámite">
+          <div className="flex flex-col gap-5">
+            <ConsultaRadicadoForm inicial={radicado ?? escrito} />
 
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
 
-          {c && (
-            <div className="flex flex-col gap-3 border-t pt-4 text-sm">
-              <p className="text-base font-medium">{MENSAJES[c.estado]}</p>
-              {c.dependencia && (
-                <p>
-                  <span className="text-muted-foreground">Dependencia: </span>
-                  {c.dependencia}
-                </p>
-              )}
-              {etapas.length > 0 && (
-                <ol className="divide-y">
-                  {etapas.map((e) => (
-                    <li key={e.nombre} className="flex justify-between py-2">
-                      <span>{e.nombre}</span>
-                      <span className="text-muted-foreground tabular-nums">
-                        {e.fecha}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {conSesion && (
-                <Button asChild variant="outline">
-                  <Link
-                    href={`/correspondencia/nueva?sentido=entrada&etiqueta=${c.radicado}`}
-                  >
-                    Registrar esta entrada
-                  </Link>
-                </Button>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </main>
+            {c && (
+              <div className="flex flex-col gap-3 border-t pt-4 text-sm">
+                <p className="text-base font-medium">{MENSAJES[c.estado]}</p>
+                {c.dependencia && (
+                  <p>
+                    <span className="text-muted-foreground">Dependencia: </span>
+                    {c.dependencia}
+                  </p>
+                )}
+                {etapas.length > 0 && (
+                  <ol className="divide-y">
+                    {etapas.map((e) => (
+                      <li key={e.nombre} className="flex justify-between py-2">
+                        <span>{e.nombre}</span>
+                        <span className="text-muted-foreground tabular-nums">
+                          {e.fecha}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {conSesion && (
+                  <Button asChild variant="outline">
+                    <Link
+                      href={`/correspondencia/nueva?sentido=entrada&etiqueta=${c.radicado}`}
+                    >
+                      Registrar esta entrada
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        </TarjetaPortal>
+      </div>
+    </PortalPublico>
   );
 }

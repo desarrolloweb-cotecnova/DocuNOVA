@@ -330,6 +330,33 @@ export async function descargarArchivo(fileId: string): Promise<Response> {
   );
 }
 
+/** Primeros bytes del archivo, para reconocer su tipo real. */
+export async function inicioArchivo(fileId: string): Promise<Uint8Array> {
+  const res = await fetch(
+    `${API}/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+    {
+      headers: {
+        authorization: `Bearer ${await accessToken()}`,
+        range: "bytes=0-1023",
+      },
+    },
+  );
+  const lector = res.ok ? res.body?.getReader() : undefined;
+  if (!lector) return new Uint8Array();
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  // Si el servidor ignora el rango, se corta la descarga.
+  while (total < 1024) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    partes.push(value);
+    total += value.length;
+  }
+  // Sin esperar: Next duplica la respuesta y la cancelación no termina nunca.
+  lector.cancel().catch(() => {});
+  return new Uint8Array(Buffer.concat(partes));
+}
+
 /** Renombra un archivo y lo deja únicamente en la carpeta indicada. */
 export async function moverArchivo(
   fileId: string,

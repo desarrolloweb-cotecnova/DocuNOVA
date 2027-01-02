@@ -36,6 +36,8 @@ drop policy if exists "memoria_objetos_select" on storage.objects;
 
 -- Tablas del esquema NUEVO
 drop table if exists
+  public.ventanilla_solicitudes,
+  public.correspondencia_adjuntos,
   public.correspondencia_bitacora,
   public.correspondencia_firmas,
   public.correspondencia_pasos,

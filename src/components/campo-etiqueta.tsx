@@ -51,7 +51,8 @@ export function CampoEtiqueta({
           />
           <p className="text-xs text-muted-foreground">
             Escríbelo completo, con los cuatro caracteres finales. También
-            puedes leer el QR con la cámara del celular.
+            puedes leer el QR con la cámara del celular. Las etiquetas de cada
+            dependencia se registran en orden, sin saltar números.
           </p>
         </>
       ) : (

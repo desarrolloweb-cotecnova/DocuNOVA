@@ -168,6 +168,7 @@ de `docunova@cotecnova.edu.co`, define en Vercel `GOOGLE_DRIVE_CLIENT_EMAIL`,
 `GOOGLE_DRIVE_PRIVATE_KEY` y `GOOGLE_DRIVE_FOLDER_ID` (y, con delegación de
 dominio, `GOOGLE_DRIVE_SUBJECT`). El paso a paso completo — crear la cuenta de
 servicio, compartir la carpeta y comprobar la conexión — está en
-[docs/DRIVE.md](DRIVE.md).
+[docs/DRIVE.md](DRIVE.md). Para la ventanilla virtual y su correo:
+[docs/VENTANILLA.md](VENTANILLA.md).
 
 Recuerda aplicar antes la migración `supabase/migrations/0014_memoria_drive.sql`.

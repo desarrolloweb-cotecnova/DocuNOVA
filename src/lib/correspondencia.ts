@@ -26,7 +26,7 @@ export const MEDIO_LABELS: Record<MedioCorrespondencia, string> = {
   ventanilla: "Ventanilla (en persona)",
   mensajeria: "Mensajería",
   correo_electronico: "Correo electrónico",
-  formulario_web: "Formulario web",
+  formulario_web: "Ventanilla virtual",
 };
 
 export type TipoParticipante =
@@ -141,7 +141,8 @@ export type Correspondencia = {
   cerrado_en: string | null;
   drive_file_id: string | null;
   archivo_sha256: string | null;
-  creado_por: string;
+  /** Null si la radicó una persona externa (ventanilla virtual). */
+  creado_por: string | null;
   creado_por_nombre: string;
   creado_en: string;
 };
@@ -296,6 +297,14 @@ export function radicadoExacto(q: string): string | null {
     ? r
     : null;
 }
+
+/** Archivo que adjuntó quien radicó por la ventanilla virtual (spec 012). */
+export type AdjuntoCorrespondencia = {
+  id: string;
+  nombre: string;
+  tipo: string;
+  tamano: number;
+};
 
 /** Lo que devuelve la consulta pública de una entrada (`consultar_radicado`). */
 export type ConsultaRadicado = {

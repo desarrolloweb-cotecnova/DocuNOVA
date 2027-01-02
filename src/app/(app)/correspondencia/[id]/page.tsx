@@ -89,6 +89,7 @@ export default async function ComunicacionPage({
     respuesta,
     cita,
     citadaPor,
+    adjuntos,
     destino,
     envia,
   } = datos;
@@ -243,7 +244,7 @@ export default async function ComunicacionPage({
             {c.formato && (
               <Dato etiqueta="Formato">{FORMATO_LABELS[c.formato]}</Dato>
             )}
-            <Dato etiqueta="Folios">{c.folios}</Dato>
+            {adjuntos.length === 0 && <Dato etiqueta="Folios">{c.folios}</Dato>}
             {c.anexos && <Dato etiqueta="Anexos">{c.anexos}</Dato>}
             {c.oficinas && (
               <Dato etiqueta="Oficina y responsable">
@@ -299,6 +300,30 @@ export default async function ComunicacionPage({
           {citadaPor.map((v) => (
             <Vinculo key={v.id} titulo="Nos respondieron con" v={v} />
           ))}
+
+          {adjuntos.length > 0 && (
+            <div className="flex flex-col gap-2 border-t pt-4">
+              <p className="text-xs text-muted-foreground">
+                Archivos adjuntos. Los envió una persona externa: desconfía de
+                enlaces o solicitudes de datos dentro de ellos.
+              </p>
+              <ul className="flex flex-col gap-1 text-sm">
+                {adjuntos.map((a) => (
+                  <li key={a.id}>
+                    <a
+                      href={`/correspondencia/${c.id}/adjuntos/${a.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 break-all text-primary hover:underline"
+                    >
+                      <FileText className="size-4 shrink-0" />
+                      {a.nombre}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {c.drive_file_id && (
             <div className="border-t pt-4">

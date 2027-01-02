@@ -524,7 +524,7 @@ export async function decidirCorrespondencia(
     });
   } else {
     await emitirNotificaciones(supabase, {
-      destinatarios: c ? [c.creado_por] : [],
+      destinatarios: [c?.creado_por ?? ""],
       tipo: "correspondencia_decidida",
       asunto: `${estado === "aprobada" ? "Aprobada, por enviar" : "Devuelta para corregir"} — ${asunto}`,
       ...comun,
@@ -567,7 +567,7 @@ export async function enviarSalida(
   }
   if (c && c.creado_por !== user.id) {
     await emitirNotificaciones(supabase, {
-      destinatarios: [c.creado_por],
+      destinatarios: [c.creado_por ?? ""],
       tipo: "correspondencia_decidida",
       asunto: `Enviada ${radicado} — ${c.asunto}`,
       entidadTipo: "correspondencia",

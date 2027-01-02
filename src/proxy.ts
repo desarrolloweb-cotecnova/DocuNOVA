@@ -23,8 +23,15 @@ import {
 
 // Rutas públicas (no requieren sesión). /api/keepalive lo invoca un cron
 // externo sin sesión; se protege con KEEPALIVE_SECRET, no con cookies.
-// /r es la consulta pública de un radicado (spec 011).
-const PUBLIC_PREFIXES = ["/login", "/auth", "/api/keepalive", "/r"];
+// /r es la consulta pública de un radicado (spec 011) y /ventanilla, la
+// radicación en línea sin usuario (spec 012).
+const PUBLIC_PREFIXES = [
+  "/login",
+  "/auth",
+  "/api/keepalive",
+  "/r",
+  "/ventanilla",
+];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some(

@@ -1,5 +1,5 @@
 -- =============================================================================
--- DocuNOVA — Prueba del flujo de correspondencia (specs 008, 010 y 011)
+-- DocuNOVA — Prueba del flujo de correspondencia (specs 008, 010, 011 y 012)
 -- Recorre radicación → reparto → respuesta → aprobación → salida y los permisos.
 -- Usa usuarios ficticios y termina en ROLLBACK: no deja datos. Ejecutar en una
 -- base de PRUEBAS con todas las migraciones aplicadas:
@@ -83,7 +83,7 @@ select (pg_temp.entrada(jsonb_build_object('tipo', 'pqrsf',
   'medio', 'ventanilla', 'remitente', 'Ana', 'destinatario', 'Rectoría', 'asunto', 'Petición', 'folios', '2',
   'plazo_id', (select id from public.correspondencia_plazos where dias_habiles = 15)))) as e,
   null::uuid as s;
-select pg_temp.afirma((select e ->> 'radicado' from t) ~ '^E-PRUEBA2-\d{4}-0001-[2-9A-HJ-NP-Z]{4}$', 'formato del radicado');
+select pg_temp.afirma((select e ->> 'radicado' from t) ~ '^E-PRUEBA2D-\d{4}-0001-[2-9A-HJ-NP-Z]{4}$', 'formato del radicado');
 select pg_temp.afirma(
   split_part(pg_temp.entrada('{}') ->> 'radicado', '-', 4) = '0002', 'consecutivo');
 select pg_temp.afirma((select vence_en from public.correspondencia, t where id = (e ->> 'id')::uuid)
@@ -315,6 +315,8 @@ select pg_temp.falla($$select pg_temp.sql_etiqueta(2, '{}')$$, 'anulada');
 select pg_temp.falla($$select pg_temp.sql_etiqueta(1, '{"etiqueta":"E-PRUEBAO-2026-0001"}')$$, 'No existe la etiqueta');
 select pg_temp.falla($$select pg_temp.sql_etiqueta(1, jsonb_build_object('recepcion_fecha', public.hoy_colombia() - 1))$$, 'anterior a la impresión');
 select pg_temp.falla($$select pg_temp.sql_etiqueta(1, '{"cita_radicado":"S-NOEXISTE-2026-0001"}')$$, 'No existe una salida');
+-- Se activan en orden; una anulada no lo detiene.
+select pg_temp.falla($$select pg_temp.sql_etiqueta(3, '{}')$$, 'falta la E-PRUEBAO-' || extract(year from public.hoy_colombia()) || '-0001.');
 create temp table ee as select (pg_temp.sql_etiqueta(1, jsonb_build_object('asunto', 'Con etiqueta', 'recepcion_nombre', 'Luz',
   'contacto_correo', 'a@b.co', 'cita_radicado', (select r from num))) ->> 'id')::uuid as id;
 select pg_temp.falla($$select pg_temp.sql_etiqueta(1, '{}')$$, 'ya fue registrada');
@@ -361,5 +363,51 @@ do $$ begin
 end $$;
 select pg_temp.afirma((select count(*) from public.notificaciones
   where destinatario = '00000000-0000-4000-8000-000000000002' and entidad_tipo = 'correspondencia') = 1, 'aviso único');
+
+-- Ventanilla virtual (spec 012): solo la usa el servidor.
+create temp table vd as select '{"remitente":"Eva","remitente_documento":"99","contacto_correo":"Eva@x.co","asunto":"Queja","tipo":"pqrsf","autoriza":"si"}'::jsonb as p;
+reset role;
+create temp table va as select jsonb_build_array(jsonb_build_object('nombre', 'a.pdf', 'tipo', 'application/pdf',
+  'tamano', 10, 'drive_file_id', 'virtual-1', 'sha256', repeat('c', 64))) as a;
+grant select on vd, va to anon, authenticated, service_role;
+set local role authenticated;
+select pg_temp.falla($$select public.iniciar_ventanilla_virtual(p, a, 'o') from vd, va$$, 'permission denied');
+select pg_temp.falla($$select count(*) from public.ventanilla_solicitudes$$, 'permission denied');
+reset role; set local role anon;
+select pg_temp.falla($$select public.iniciar_ventanilla_virtual(p, a, 'o') from vd, va$$, 'permission denied');
+select pg_temp.falla($$select public.radicar_ventanilla_virtual(gen_random_uuid(), '[]')$$, 'permission denied');
+select pg_temp.falla($$select count(*) from public.correspondencia_adjuntos$$, 'permission denied');
+reset role; set local role service_role;
+select set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select pg_temp.falla($$select public.iniciar_ventanilla_virtual(p || '{"autoriza":""}', a, 'o') from vd, va$$, 'autorizar');
+select pg_temp.falla($$select public.iniciar_ventanilla_virtual(p || '{"remitente_documento":" "}', a, 'o') from vd, va$$, 'documento');
+select pg_temp.falla($$select public.iniciar_ventanilla_virtual(p || '{"contacto_correo":"x"}', a, 'o') from vd, va$$, 'correo');
+select pg_temp.falla($$select public.iniciar_ventanilla_virtual(p, '[]', 'o') from vd$$, 'entre 1 y 5');
+select pg_temp.falla($$select public.iniciar_ventanilla_virtual(p || '{"cita_radicado":"S-NO-2026-0001"}', a, 'o') from vd, va$$, 'No existe una salida');
+create temp table vs as select public.iniciar_ventanilla_virtual(p, a, 'o') as id from vd, va;
+select pg_temp.falla($$select public.radicar_ventanilla_virtual(id, '[]') from vs$$, 'Faltan archivos');
+create temp table vr as select public.radicar_ventanilla_virtual(id, a) as r from vs, va;
+select pg_temp.afirma((select r ->> 'radicado' ~ '^E-WEB-\d{4}-0001-[2-9A-HJ-NP-Z]{4}$' and (r ->> 'nueva')::boolean from vr), 'serie propia');
+select pg_temp.afirma((select public.radicar_ventanilla_virtual(id, a) = r || '{"nueva":false}' from vs, va, vr), 'repetirla no radica dos veces');
+select pg_temp.falla($$select public.radicar_ventanilla_virtual(gen_random_uuid(), a) from va$$, 'venció');
+do $$ begin for i in 1 .. 9 loop perform public.iniciar_ventanilla_virtual(p || jsonb_build_object('contacto_correo', i || '@x.co'), a, 'o') from vd, va; end loop; end $$;
+select pg_temp.falla($$select public.iniciar_ventanilla_virtual(p || '{"contacto_correo":"z@x.co"}', a, 'o') from vd, va$$, 'demasiadas');
+select public.iniciar_ventanilla_virtual(p || '{"contacto_correo":"z@x.co"}', a, 'otro') from vd, va;
+update public.ventanilla_solicitudes set creado_en = now() - interval '2 days', carpeta_id = 'c-' || origen;
+select pg_temp.afirma((select count(*) from public.limpiar_ventanilla_virtual()) = 10, 'solo las carpetas sin terminar');
+select pg_temp.afirma((select count(*) from public.ventanilla_solicitudes) = 0, 'no quedan datos temporales');
+reset role; grant select on vr to anon, authenticated; set local role anon;
+select pg_temp.afirma((select public.consultar_radicado(r ->> 'radicado') ->> 'estado' from vr) = 'radicada', 'se consulta sin sesión');
+reset role; set local role authenticated;
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.afirma((select count(*) from public.correspondencia_adjuntos) = 0, 'sin reparto no ve los adjuntos');
+select pg_temp.soy('00000000-0000-4000-8000-000000000002');
+select pg_temp.afirma((select c.estado = 'radicada' and c.creado_por is null and c.contacto_correo = 'eva@x.co'
+  and c.vence_en = public.sumar_dias_habiles(public.hoy_colombia(), 15)
+  from public.correspondencia c, vr where c.id = (r ->> 'id')::uuid), 'llega a la ventanilla con su plazo');
+select public.repartir_correspondencia((r ->> 'id')::uuid, '00000000-0000-4000-9000-000000000002', '00000000-0000-4000-8000-000000000003', null) from vr;
+select pg_temp.soy('00000000-0000-4000-8000-000000000003');
+select pg_temp.afirma((select count(*) from public.correspondencia_adjuntos) = 1, 'el responsable ve los adjuntos');
+select pg_temp.falla($$delete from public.correspondencia_adjuntos$$, 'permission denied');
 
 rollback;

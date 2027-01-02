@@ -3,6 +3,7 @@ import { diaISO } from "@/lib/fechas";
 import {
   diaValido,
   limpiarBusqueda,
+  type AdjuntoCorrespondencia,
   type ConsultaRadicado,
   type Correspondencia,
   type EventoCorrespondencia,
@@ -357,57 +358,70 @@ export async function getCorrespondencia(id: string) {
   };
 
   const vinculo = "id, radicado, asunto, estado";
-  const [pasos, bitacora, origen, respuesta, cita, citadaPor, oficinas] =
-    await Promise.all([
-      supabase
-        .from("correspondencia_pasos")
-        .select(
-          "id, ronda, orden, aprobador_id, aprobador_nombre, estado, comentario, decidido_en",
-        )
-        .eq("correspondencia_id", id)
-        .order("ronda", { ascending: false })
-        .order("orden"),
-      supabase
-        .from("correspondencia_bitacora")
-        .select("id, actor_nombre, accion, detalle, creado_en")
-        .eq("correspondencia_id", id)
-        .order("id", { ascending: false }),
-      c.respuesta_a
-        ? supabase
-            .from("correspondencia")
-            .select(vinculo)
-            .eq("id", c.respuesta_a)
-            .maybeSingle()
-        : null,
-      supabase
-        .from("correspondencia")
-        .select(vinculo)
-        .eq("respuesta_a", id)
-        .neq("estado", "anulada")
-        .maybeSingle(),
-      c.cita_radicado
-        ? supabase
-            .from("correspondencia")
-            .select(vinculo)
-            .eq("radicado", c.cita_radicado)
-            .maybeSingle()
-        : null,
-      c.sentido === "salida" && c.radicado
-        ? supabase
-            .from("correspondencia")
-            .select(vinculo)
-            .eq("cita_radicado", c.radicado)
-            .neq("estado", "anulada")
-            .order("radicado_en")
-        : null,
-      supabase
-        .from("oficinas")
-        .select("id, nombre")
-        .in(
-          "id",
-          [c.destino_oficina_id, c.origen_oficina_id].filter((o) => o !== null),
-        ),
-    ]);
+  const [
+    pasos,
+    bitacora,
+    origen,
+    respuesta,
+    cita,
+    citadaPor,
+    oficinas,
+    adjuntos,
+  ] = await Promise.all([
+    supabase
+      .from("correspondencia_pasos")
+      .select(
+        "id, ronda, orden, aprobador_id, aprobador_nombre, estado, comentario, decidido_en",
+      )
+      .eq("correspondencia_id", id)
+      .order("ronda", { ascending: false })
+      .order("orden"),
+    supabase
+      .from("correspondencia_bitacora")
+      .select("id, actor_nombre, accion, detalle, creado_en")
+      .eq("correspondencia_id", id)
+      .order("id", { ascending: false }),
+    c.respuesta_a
+      ? supabase
+          .from("correspondencia")
+          .select(vinculo)
+          .eq("id", c.respuesta_a)
+          .maybeSingle()
+      : null,
+    supabase
+      .from("correspondencia")
+      .select(vinculo)
+      .eq("respuesta_a", id)
+      .neq("estado", "anulada")
+      .maybeSingle(),
+    c.cita_radicado
+      ? supabase
+          .from("correspondencia")
+          .select(vinculo)
+          .eq("radicado", c.cita_radicado)
+          .maybeSingle()
+      : null,
+    c.sentido === "salida" && c.radicado
+      ? supabase
+          .from("correspondencia")
+          .select(vinculo)
+          .eq("cita_radicado", c.radicado)
+          .neq("estado", "anulada")
+          .order("radicado_en")
+      : null,
+    supabase
+      .from("oficinas")
+      .select("id, nombre")
+      .in(
+        "id",
+        [c.destino_oficina_id, c.origen_oficina_id].filter((o) => o !== null),
+      ),
+    supabase
+      .from("correspondencia_adjuntos")
+      .select("id, nombre, tipo, tamano")
+      .eq("correspondencia_id", id)
+      .order("orden"),
+  ]);
 
   const nombreOficina = (o: string | null): string | null =>
     oficinas.data?.find((x) => x.id === o)?.nombre ?? null;
@@ -420,6 +434,7 @@ export async function getCorrespondencia(id: string) {
     /** Null también si el usuario no puede ver la salida citada. */
     cita: (cita?.data as Vinculada | null | undefined) ?? null,
     citadaPor: (citadaPor?.data as Vinculada[] | null | undefined) ?? [],
+    adjuntos: (adjuntos.data as AdjuntoCorrespondencia[] | null) ?? [],
     destino: nombreOficina(c.destino_oficina_id),
     envia: nombreOficina(c.origen_oficina_id),
   };
